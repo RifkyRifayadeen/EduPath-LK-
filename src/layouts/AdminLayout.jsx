@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
 import { useLanguage } from '../LanguageContext'
 
@@ -6,6 +7,8 @@ export default function AdminLayout() {
   const { user, logout } = useAuth()
   const { t } = useLanguage()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   const navItems = [
     { to: '/admin', label: t('nav.dashboard'), end: true },
@@ -19,6 +22,10 @@ export default function AdminLayout() {
     { to: '/admin/settings', label: t('nav.settings') },
   ]
 
+  useEffect(() => {
+    setMobileNavOpen(false)
+  }, [location.pathname])
+
   function handleLogout() {
     logout()
     navigate('/login')
@@ -26,7 +33,8 @@ export default function AdminLayout() {
 
   return (
     <div className="dashboard-shell">
-      <aside className="sidebar sidebar-admin">
+      {mobileNavOpen && <div className="sidebar-backdrop" onClick={() => setMobileNavOpen(false)} />}
+      <aside className={'sidebar sidebar-admin' + (mobileNavOpen ? ' sidebar-open' : '')}>
         <div className="brand">{t('brand')} <span className="admin-tag">Admin</span></div>
         <nav>
           {navItems.map((item) => (
@@ -44,7 +52,16 @@ export default function AdminLayout() {
 
       <div className="main-area">
         <header className="topbar">
-          <div className="topbar-title">{t('common.welcome')}, {user?.fullName}</div>
+          <div className="topbar-left">
+            <button
+              className="hamburger-btn"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-label="Toggle menu"
+            >
+              ☰
+            </button>
+            <div className="topbar-title">{t('common.welcome')}, {user?.fullName}</div>
+          </div>
           <button className="logout-btn" onClick={handleLogout}>{t('common.logout')}</button>
         </header>
         <main className="content">

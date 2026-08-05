@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
 import { useLanguage } from '../LanguageContext'
 import { languageOptions } from '../i18n/translations'
@@ -7,6 +8,8 @@ export default function StudentLayout() {
   const { user, logout } = useAuth()
   const { lang, changeLanguage, t } = useLanguage()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   const navItems = [
     { to: '/', label: t('nav.overview'), end: true },
@@ -21,6 +24,10 @@ export default function StudentLayout() {
     { to: '/settings', label: t('nav.settings') },
   ]
 
+  useEffect(() => {
+    setMobileNavOpen(false)
+  }, [location.pathname])
+
   function handleLogout() {
     logout()
     navigate('/login')
@@ -28,7 +35,8 @@ export default function StudentLayout() {
 
   return (
     <div className="dashboard-shell">
-      <aside className="sidebar">
+      {mobileNavOpen && <div className="sidebar-backdrop" onClick={() => setMobileNavOpen(false)} />}
+      <aside className={'sidebar' + (mobileNavOpen ? ' sidebar-open' : '')}>
         <div className="brand">{t('brand')}</div>
         <nav>
           {navItems.map((item) => (
@@ -46,7 +54,16 @@ export default function StudentLayout() {
 
       <div className="main-area">
         <header className="topbar">
-          <div className="topbar-title">{t('common.welcome')}, {user?.fullName}</div>
+          <div className="topbar-left">
+            <button
+              className="hamburger-btn"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-label="Toggle menu"
+            >
+              ☰
+            </button>
+            <div className="topbar-title">{t('common.welcome')}, {user?.fullName}</div>
+          </div>
           <div className="topbar-actions">
             <select
               className="lang-select"
