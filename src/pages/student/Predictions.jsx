@@ -47,8 +47,8 @@ export default function Predictions() {
 
       <div className={`card risk-banner ${atRiskCount > 0 ? 'risk-warning' : 'risk-ok'}`}>
         {atRiskCount > 0
-          ? `⚠ ${atRiskCount} ${t('predictions.atRiskBanner')}`
-          : `✓ ${t('predictions.noRisk')}`}
+          ? `${atRiskCount} ${t('predictions.atRiskBanner')}`
+          : t('predictions.noRisk')}
       </div>
 
       <div className="card">
@@ -71,7 +71,7 @@ export default function Predictions() {
                     {t(`predictions.${r.direction}`)}
                   </span>
                 </td>
-                <td>{r.atRisk ? '⚠️' : '—'}</td>
+                <td>{r.atRisk ? 'Yes' : '-'}</td>
               </tr>
             ))}
           </tbody>

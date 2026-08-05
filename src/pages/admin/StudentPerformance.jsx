@@ -85,7 +85,7 @@ export default function StudentPerformance() {
                   />
                 </div>
               </div>
-              <button className="btn-small student-perf-detail-btn">{t('studentPerf.viewDetail')} →</button>
+              <button className="btn-small student-perf-detail-btn">{t('studentPerf.viewDetail')}</button>
             </div>
           </div>
         ))}

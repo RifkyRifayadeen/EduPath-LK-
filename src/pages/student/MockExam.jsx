@@ -68,7 +68,7 @@ export default function MockExam() {
         <h2>{t('mockExam.title')}</h2>
         <p className="muted">{t('mockExam.subtitle')}</p>
         <p className="muted">{mockExam.title} — {mockExam.durationMinutes} min, {mockExam.questions.length} questions</p>
-        <button onClick={() => setStarted(true)}>{t('mockExam.start')}</button>
+        <button className="btn-cta-standalone" onClick={() => setStarted(true)}>{t('mockExam.start')}</button>
       </div>
     )
   }
@@ -93,7 +93,7 @@ export default function MockExam() {
           )
         })}
 
-        <button onClick={handleRetake}>{t('mockExam.retake')}</button>
+        <button className="btn-cta-standalone" onClick={handleRetake}>{t('mockExam.retake')}</button>
       </div>
     )
   }
@@ -141,7 +141,7 @@ export default function MockExam() {
         <button className="btn-secondary-outline" onClick={handlePrevious} disabled={questionIndex === 0}>
           {t('quiz.previous')}
         </button>
-        <button onClick={handleNext} disabled={!answers[q.id]}>
+        <button className="btn-cta-solid" onClick={handleNext} disabled={!answers[q.id]}>
           {isLast ? t('mockExam.submit') : t('quiz.next')}
         </button>
       </div>

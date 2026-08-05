@@ -144,12 +144,12 @@ export const mockExam = {
 }
 
 export const mockAchievements = [
-  { id: 'a1', icon: '🎯', title: 'First Quiz Completed', description: 'Completed your first quiz', earned: true },
-  { id: 'a2', icon: '🔥', title: '7-Day Study Streak', description: 'Studied 7 days in a row', earned: true },
-  { id: 'a3', icon: '📈', title: 'Weak Subject Improved', description: 'Improved a weak sub-topic by 20%', earned: true },
-  { id: 'a4', icon: '🏆', title: 'Math Champion', description: 'Score over 80% in a Maths quiz', earned: false },
-  { id: 'a5', icon: '🌐', title: 'Multilingual Learner', description: 'Accessed resources in all 3 languages', earned: false },
-  { id: 'a6', icon: '⚡', title: '30-Day Streak', description: 'Studied 30 days consecutively', earned: false },
+  { id: 'a1', title: 'First Quiz Completed', description: 'Completed your first quiz', earned: true },
+  { id: 'a2', title: '7-Day Study Streak', description: 'Studied 7 days in a row', earned: true },
+  { id: 'a3', title: 'Weak Subject Improved', description: 'Improved a weak sub-topic by 20%', earned: true },
+  { id: 'a4', title: 'Math Champion', description: 'Score over 80% in a Maths quiz', earned: false },
+  { id: 'a5', title: 'Multilingual Learner', description: 'Accessed resources in all 3 languages', earned: false },
+  { id: 'a6', title: '30-Day Streak', description: 'Studied 30 days consecutively', earned: false },
 ]
 
 // ---- Progress page: 8-week mastery history per subject, powers the growth chart ----

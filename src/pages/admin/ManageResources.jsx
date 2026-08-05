@@ -6,9 +6,9 @@ import { languageOptions } from '../../i18n/translations'
 let nextId = 100
 
 const SOURCE_META = {
-  manual: { icon: '✏️', labelKey: 'sourceManual' },
-  api: { icon: '🤖', labelKey: 'sourceApi' },
-  ai_generated: { icon: '✨', labelKey: 'sourceAi' },
+  manual: { labelKey: 'sourceManual' },
+  api: { labelKey: 'sourceApi' },
+  ai_generated: { labelKey: 'sourceAi' },
 }
 
 const TYPE_BADGE = { Video: 'badge-video', Notes: 'badge-notes', 'Past Paper': 'badge-pastpaper' }
@@ -109,7 +109,7 @@ export default function ManageResources() {
         </div>
         <div className="manage-res-header-actions">
           <button className="btn-secondary-outline" onClick={() => setShowUpload((v) => !v)}>
-            📗 {t('manageRes.uploadBookPdf')}
+            {t('manageRes.uploadBookPdf')}
           </button>
           <button className="btn-cta-solid" onClick={() => setShowAddResource((v) => !v)}>
             + {t('manageRes.addResource')}
@@ -119,7 +119,7 @@ export default function ManageResources() {
 
       <div className="card auto-search-banner">
         <div className="auto-search-text">
-          🤖 <strong>{t('manageRes.autoSearchTitle')}</strong> {t('manageRes.autoSearchDesc')}
+          <strong>{t('manageRes.autoSearchTitle')}</strong> {t('manageRes.autoSearchDesc')}
         </div>
         <button className="btn-cta-solid" onClick={runAutoSearch}>{t('manageRes.runAutoSearch')}</button>
       </div>
@@ -261,7 +261,7 @@ export default function ManageResources() {
                   <td><span className={`badge ${TYPE_BADGE[r.type]}`}>{r.type}</span></td>
                   <td>{r.subject}</td>
                   <td>{languageOptions.find((l) => l.code === r.language)?.label}</td>
-                  <td>{source.icon} {t(`manageRes.${source.labelKey}`)}</td>
+                  <td>{t(`manageRes.${source.labelKey}`)}</td>
                   <td>
                     <span
                       className={`status-pill ${r.status === 'pending' ? 'status-pill-inactive' : ''} manage-res-status-clickable`}

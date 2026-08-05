@@ -30,6 +30,7 @@ export default function Progress() {
 
   const chartOptions = {
     responsive: true,
+    maintainAspectRatio: false,
     plugins: {
       legend: { position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12 } },
       tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.raw}%` } },
@@ -47,7 +48,9 @@ export default function Progress() {
       <div className="card">
         <h3>{t('progress.chartTitle')}</h3>
         <p className="muted chart-subtitle">{t('progress.chartSubtitle')}</p>
-        <Line data={chartData} options={chartOptions} />
+        <div className="chart-container">
+          <Line data={chartData} options={chartOptions} />
+        </div>
       </div>
 
       <div className="subject-score-row">
@@ -59,7 +62,7 @@ export default function Progress() {
             <div className="card subject-score-card" key={s.subject}>
               <h4>{s.subject}</h4>
               <div className="subject-score-value" style={{ color: s.color }}>
-                {latest}% <span className="subject-score-delta">↑ +{delta}% {t('progress.fromWeek1')}</span>
+                {latest}% <span className="subject-score-delta">+{delta}% {t('progress.fromWeek1')}</span>
               </div>
               <div className="inline-progress-track subject-score-track">
                 <div className="inline-progress-fill" style={{ width: `${latest}%`, background: s.color }} />
@@ -78,10 +81,9 @@ export default function Progress() {
         <div className="achievement-grid-v2">
           {mockAchievements.map((a) => (
             <div className={`achievement-card-v2 ${a.earned ? 'earned' : 'locked'}`} key={a.id}>
-              <div className="achievement-icon-v2">{a.earned ? a.icon : '🔒'}</div>
               <div className="achievement-title-v2">{a.title}</div>
               <div className="achievement-desc-v2">{a.description}</div>
-              <div className="achievement-status-v2">{a.earned ? `✓ ${t('progress.earnedLabel')}` : t('progress.lockedLabel')}</div>
+              <div className="achievement-status-v2">{a.earned ? t('progress.earnedLabel') : t('progress.lockedLabel')}</div>
             </div>
           ))}
         </div>

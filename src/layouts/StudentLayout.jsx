@@ -60,7 +60,7 @@ export default function StudentLayout() {
               onClick={() => setMobileNavOpen((v) => !v)}
               aria-label="Toggle menu"
             >
-              ☰
+              Menu
             </button>
             <div className="topbar-title">{t('common.welcome')}, {user?.fullName}</div>
           </div>

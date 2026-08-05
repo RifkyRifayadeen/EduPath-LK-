@@ -168,7 +168,6 @@ export default function Profile() {
         <div className="achievement-grid">
           {mockAchievements.map((a) => (
             <div className={`achievement-card ${a.earned ? 'earned' : 'locked'}`} key={a.id}>
-              <div className="achievement-icon">{a.earned ? '🏆' : '🔒'}</div>
               <div>{a.title}</div>
             </div>
           ))}

@@ -15,7 +15,7 @@ export default function AdminDashboard() {
 
   return (
     <div>
-      <h2 className="welcome-heading">{t('overview.welcomeBack')}, {user?.fullName?.split(' ')[0]} 👋</h2>
+      <h2 className="welcome-heading">{t('overview.welcomeBack')}, {user?.fullName?.split(' ')[0]}</h2>
       <p className="muted welcome-subtitle">{t('adminDashboard.subtitle')}</p>
 
       <div className="stat-tiles">
@@ -41,7 +41,7 @@ export default function AdminDashboard() {
         <div className="card">
           <div className="row-between">
             <h3>{t('adminDashboard.atRiskStudents')}</h3>
-            <Link to="/admin/students" className="btn-small">{t('adminDashboard.viewAll')} →</Link>
+            <Link to="/admin/students" className="btn-small">{t('adminDashboard.viewAll')}</Link>
           </div>
           <table className="data-table">
             <thead>
@@ -70,10 +70,10 @@ export default function AdminDashboard() {
 
         <div className="overview-side">
           <div className="card suggested-card-dark">
-            <div className="suggested-eyebrow">⚡ {t('adminDashboard.actionNeeded')}</div>
+            <div className="suggested-eyebrow">{t('adminDashboard.actionNeeded')}</div>
             <h3 className="suggested-title">{pendingCount} {t('adminDashboard.pendingItems')}</h3>
             <p className="suggested-breadcrumb">{t('adminDashboard.pendingHint')}</p>
-            <Link to="/admin/pending" className="btn-cta">{t('nav.pending')} →</Link>
+            <Link to="/admin/pending" className="btn-cta">{t('nav.pending')}</Link>
           </div>
 
           <div className="card">

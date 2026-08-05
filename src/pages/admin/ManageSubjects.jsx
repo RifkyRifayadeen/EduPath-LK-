@@ -148,7 +148,7 @@ export default function ManageSubjects() {
         <div>
           <h2>{t('admin.manageSubjects')}</h2>
           <p className="muted subjects-subtitle">
-            Manage the O/L curriculum hierarchy: Subjects → Topics → Sub-topics.
+            Manage the O/L curriculum hierarchy: Subjects -&gt; Topics -&gt; Sub-topics.
           </p>
         </div>
         <button className="btn-cta-solid" onClick={() => setShowAddSubject((v) => !v)}>+ Add Subject</button>
@@ -207,7 +207,6 @@ export default function ManageSubjects() {
                   {s.topics.map((topic) => (
                     <div key={topic.id}>
                       <div className="topic-row">
-                        <span className="topic-icon">📁</span>
                         <span className="topic-name">{topic.topic}</span>
                         <div className="subject-row-right">
                           <span className="muted">{topic.subtopics.length} sub-topics</span>

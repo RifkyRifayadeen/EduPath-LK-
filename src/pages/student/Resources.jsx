@@ -4,17 +4,17 @@ import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
 
 const TYPE_META = {
-  Video: { badgeClass: 'badge-video', icon: '▶', actionKey: 'watchVideo' },
-  Notes: { badgeClass: 'badge-notes', icon: '📄', actionKey: 'viewNotes' },
-  'Past Paper': { badgeClass: 'badge-pastpaper', icon: '📄', actionKey: 'openPastPaper' },
+  Video: { badgeClass: 'badge-video', actionKey: 'watchVideo' },
+  Notes: { badgeClass: 'badge-notes', actionKey: 'viewNotes' },
+  'Past Paper': { badgeClass: 'badge-pastpaper', actionKey: 'openPastPaper' },
 }
 
 const SOURCE_LABEL_KEY = { manual: 'sourceManual', api: 'sourceApi', ai_generated: 'sourceAiGenerated' }
 
-// Corner icon reflects the resource's language, not its source: English content is
-// treated as international (globe), Sinhala/Tamil content is flagged as local (LK).
+// Corner label reflects the resource's language, not its source: English content is
+// treated as international (EN), Sinhala/Tamil content is flagged as local (LK).
 function languageIcon(langCode) {
-  return langCode === 'en' ? '🌐' : 'LK'
+  return langCode === 'en' ? 'EN' : 'LK'
 }
 
 export default function Resources() {
@@ -92,7 +92,7 @@ export default function Resources() {
                 <span>{r.subtopic}</span>
                 <span>{sourceLabel}</span>
               </div>
-              <button className="resource-action-btn">{type.icon} {t(`resources.${type.actionKey}`)}</button>
+              <button className="resource-action-btn">{t(`resources.${type.actionKey}`)}</button>
             </div>
           )
         })}

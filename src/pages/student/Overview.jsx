@@ -41,6 +41,7 @@ export default function Overview() {
   const chartOptions = {
     indexAxis: 'y',
     responsive: true,
+    maintainAspectRatio: false,
     plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.raw}%` } } },
     scales: { x: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%` } } },
   }
@@ -49,7 +50,7 @@ export default function Overview() {
 
   return (
     <div>
-      <h2 className="welcome-heading">{t('overview.welcomeBack')}, {user?.fullName?.split(' ')[0]} 👋</h2>
+      <h2 className="welcome-heading">{t('overview.welcomeBack')}, {user?.fullName?.split(' ')[0]}</h2>
       <p className="muted welcome-subtitle">{t('overview.welcomeSubtitle')}</p>
 
       <div className="stat-tiles">
@@ -71,26 +72,28 @@ export default function Overview() {
         <div className="stat-tile tile-blush">
           <div className="tile-label">{t('overview.weakSubtopics')}</div>
           <div className="tile-value">{mockDashboardStats.weakSubtopics}</div>
-          <div className="tile-delta">↓ {mockDashboardStats.weakSubtopicsImprovedWeek} {t('overview.improved')}</div>
+          <div className="tile-delta">{mockDashboardStats.weakSubtopicsImprovedWeek} {t('overview.improved')}</div>
         </div>
       </div>
 
       <div className="overview-grid">
         <div className="card">
           <h3>{t('overview.subjectProgress')}</h3>
-          <Bar data={chartData} options={chartOptions} />
+          <div className="chart-container chart-container-sm">
+            <Bar data={chartData} options={chartOptions} />
+          </div>
         </div>
 
         <div className="overview-side">
           <div className="card suggested-card-dark">
-            <div className="suggested-eyebrow">⚡ {t('overview.suggestedNext')}</div>
+            <div className="suggested-eyebrow">{t('overview.suggestedNext')}</div>
             <div className="suggested-breadcrumb">{mockSuggestedNext.subject} › {mockSuggestedNext.topic}</div>
             <h3 className="suggested-title">{mockSuggestedNext.subtopic}</h3>
             <div className="suggested-meta">
               <span className={`badge badge-${mockSuggestedNext.severity.toLowerCase()}`}>{mockSuggestedNext.severity} Priority</span>
               <span className="suggested-accuracy">{mockSuggestedNext.accuracy}% {t('overview.accuracy').toLowerCase()}</span>
             </div>
-            <Link to="/quiz" className="btn-cta">{t('overview.startQuiz')} →</Link>
+            <Link to="/quiz" className="btn-cta">{t('overview.startQuiz')}</Link>
           </div>
 
           <div className="card">
@@ -98,12 +101,12 @@ export default function Overview() {
             <div className="streak-row">
               {mockStudyStreak.map((d, idx) => (
                 <div className="streak-day" key={idx}>
-                  <div className={`streak-box ${d.done ? 'done' : ''}`}>{d.done ? '✓' : ''}</div>
+                  <div className={`streak-box ${d.done ? 'done' : ''}`}>{d.done ? 'Y' : ''}</div>
                   <div className="streak-label">{d.day}</div>
                 </div>
               ))}
             </div>
-            <p className="streak-message">🔥 {streakCount}-{t('overview.streakMessage')}</p>
+            <p className="streak-message">{streakCount}-{t('overview.streakMessage')}</p>
           </div>
         </div>
       </div>
@@ -111,7 +114,7 @@ export default function Overview() {
       <div className="card">
         <div className="row-between">
           <h3>{t('overview.topWeakAreas')}</h3>
-          <Link to="/learning-path" className="btn-small">{t('overview.viewFullPath')} →</Link>
+          <Link to="/learning-path" className="btn-small">{t('overview.viewFullPath')}</Link>
         </div>
         <table className="data-table">
           <thead>

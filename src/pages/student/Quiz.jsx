@@ -77,7 +77,7 @@ export default function Quiz() {
       <div className="card">
         <h2>{t('quiz.results')} — {activeQuiz.subtopic}</h2>
         <p className="result-score">{t('quiz.score')}: {score} / {activeQuiz.questions.length}</p>
-        <button onClick={handleTryAnother}>{t('quiz.tryAnother')}</button>
+        <button className="btn-cta-standalone" onClick={handleTryAnother}>{t('quiz.tryAnother')}</button>
       </div>
     )
   }
@@ -119,7 +119,7 @@ export default function Quiz() {
           <button className="btn-secondary-outline" onClick={handlePrevious} disabled={questionIndex === 0}>
             {t('quiz.previous')}
           </button>
-          <button onClick={handleNext} disabled={!answers[q.id]}>
+          <button className="btn-cta-solid" onClick={handleNext} disabled={!answers[q.id]}>
             {isLast ? t('quiz.submit') : t('quiz.next')}
           </button>
         </div>
@@ -157,11 +157,11 @@ export default function Quiz() {
           ))}
         </select>
 
-        <div className="ai-hint-banner">🤖 {t('quiz.aiHint')}</div>
+        <div className="ai-hint-banner">{t('quiz.aiHint')}</div>
 
         {subtopic && !matchedQuiz && <p className="form-error">{t('quiz.noQuizYet')}</p>}
 
-        <button onClick={handleStart} disabled={!matchedQuiz}>{t('quiz.start')}</button>
+        <button className="btn-cta-standalone" onClick={handleStart} disabled={!matchedQuiz}>{t('quiz.start')}</button>
       </div>
 
       <h4 className="section-eyebrow">{t('quiz.aiRecommended')}</h4>
@@ -174,7 +174,6 @@ export default function Quiz() {
             </div>
             <div className="recommended-right">
               <span className="badge badge-high">{w.accuracy}% accuracy</span>
-              <span>→</span>
             </div>
           </div>
         ))}
