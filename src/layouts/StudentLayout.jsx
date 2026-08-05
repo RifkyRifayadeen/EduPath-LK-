@@ -1,0 +1,69 @@
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useAuth } from '../AuthContext'
+import { useLanguage } from '../LanguageContext'
+import { languageOptions } from '../i18n/translations'
+
+export default function StudentLayout() {
+  const { user, logout } = useAuth()
+  const { lang, changeLanguage, t } = useLanguage()
+  const navigate = useNavigate()
+
+  const navItems = [
+    { to: '/', label: t('nav.overview'), end: true },
+    { to: '/quiz', label: t('nav.quiz') },
+    { to: '/learning-path', label: t('nav.learningPath') },
+    { to: '/schedule', label: t('nav.schedule') },
+    { to: '/resources', label: t('nav.resources') },
+    { to: '/progress', label: t('nav.progress') },
+    { to: '/predictions', label: t('nav.predictions') },
+    { to: '/mock-exam', label: t('nav.mockExam') },
+    { to: '/profile', label: t('nav.profile') },
+    { to: '/settings', label: t('nav.settings') },
+  ]
+
+  function handleLogout() {
+    logout()
+    navigate('/login')
+  }
+
+  return (
+    <div className="dashboard-shell">
+      <aside className="sidebar">
+        <div className="brand">{t('brand')}</div>
+        <nav>
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-title">{t('common.welcome')}, {user?.fullName}</div>
+          <div className="topbar-actions">
+            <select
+              className="lang-select"
+              value={lang}
+              onChange={(e) => changeLanguage(e.target.value)}
+            >
+              {languageOptions.map((l) => (
+                <option key={l.code} value={l.code}>{l.label}</option>
+              ))}
+            </select>
+            <button className="logout-btn" onClick={handleLogout}>{t('common.logout')}</button>
+          </div>
+        </header>
+        <main className="content">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

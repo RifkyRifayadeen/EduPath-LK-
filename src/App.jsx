@@ -1,18 +1,38 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './AuthContext'
+import { LanguageProvider } from './LanguageContext'
+
 import Login from './pages/Login'
 import Register from './pages/Register'
-import DashboardLayout from './layouts/DashboardLayout'
-import Overview from './pages/Overview'
-import Quiz from './pages/Quiz'
-import LearningPath from './pages/LearningPath'
-import StudySchedule from './pages/StudySchedule'
-import Resources from './pages/Resources'
-import Progress from './pages/Progress'
 
-function PrivateRoute({ children }) {
+import StudentLayout from './layouts/StudentLayout'
+import Overview from './pages/student/Overview'
+import Quiz from './pages/student/Quiz'
+import LearningPath from './pages/student/LearningPath'
+import StudySchedule from './pages/student/StudySchedule'
+import Resources from './pages/student/Resources'
+import Progress from './pages/student/Progress'
+import Predictions from './pages/student/Predictions'
+import MockExam from './pages/student/MockExam'
+import Profile from './pages/student/Profile'
+import Settings from './pages/student/Settings'
+
+import AdminLayout from './layouts/AdminLayout'
+import AdminDashboard from './pages/admin/AdminDashboard'
+import ManageSubjects from './pages/admin/ManageSubjects'
+import ManageQuizzes from './pages/admin/ManageQuizzes'
+import ManageResources from './pages/admin/ManageResources'
+import PendingApprovals from './pages/admin/PendingApprovals'
+import StudentPerformance from './pages/admin/StudentPerformance'
+import ManageUsers from './pages/admin/ManageUsers'
+import AdminProfile from './pages/admin/AdminProfile'
+import AdminSettings from './pages/admin/AdminSettings'
+
+function PrivateRoute({ role, children }) {
   const { user } = useAuth()
-  return user ? children : <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/login" replace />
+  if (role && user.role !== role) return <Navigate to="/" replace />
+  return children
 }
 
 function AppRoutes() {
@@ -20,11 +40,12 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+
       <Route
         path="/"
         element={
-          <PrivateRoute>
-            <DashboardLayout />
+          <PrivateRoute role="student">
+            <StudentLayout />
           </PrivateRoute>
         }
       >
@@ -34,7 +55,31 @@ function AppRoutes() {
         <Route path="schedule" element={<StudySchedule />} />
         <Route path="resources" element={<Resources />} />
         <Route path="progress" element={<Progress />} />
+        <Route path="predictions" element={<Predictions />} />
+        <Route path="mock-exam" element={<MockExam />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="settings" element={<Settings />} />
       </Route>
+
+      <Route
+        path="/admin"
+        element={
+          <PrivateRoute role="admin">
+            <AdminLayout />
+          </PrivateRoute>
+        }
+      >
+        <Route index element={<AdminDashboard />} />
+        <Route path="subjects" element={<ManageSubjects />} />
+        <Route path="quizzes" element={<ManageQuizzes />} />
+        <Route path="resources" element={<ManageResources />} />
+        <Route path="pending" element={<PendingApprovals />} />
+        <Route path="students" element={<StudentPerformance />} />
+        <Route path="users" element={<ManageUsers />} />
+        <Route path="profile" element={<AdminProfile />} />
+        <Route path="settings" element={<AdminSettings />} />
+      </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
@@ -42,8 +87,10 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
+    <LanguageProvider>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </LanguageProvider>
   )
 }
