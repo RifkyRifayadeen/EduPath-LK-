@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../../AuthContext'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
-import { mockStudents, mockQuizzes, mockResources } from '../../mockData'
+import { api } from '../../api'
 
 export default function AdminProfile() {
   const { user, updateProfile } = useAuth()
@@ -10,26 +10,39 @@ export default function AdminProfile() {
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({
     fullName: user?.fullName || '',
-    preferredLanguage: user?.preferredLanguage || 'en',
+    language: user?.language || 'en',
   })
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const [studentsCount, setStudentsCount] = useState(0)
+  const [quizzesCount, setQuizzesCount] = useState(0)
+  const [resources, setResources] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    Promise.all([api.getStudents(), api.getQuizzes(), api.getResources()])
+      .then(([s, q, r]) => { setStudentsCount(s.length); setQuizzesCount(q.length); setResources(r) })
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [])
 
   function handleChange(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }))
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    updateProfile(form)
-    setSaved(true)
-    setEditing(false)
+    setSaveError('')
+    try {
+      await updateProfile(form)
+      setSaved(true)
+      setEditing(false)
+    } catch (err) { setSaveError(err.message) }
   }
 
   function startEditing() {
-    setForm({
-      fullName: user?.fullName || '',
-      preferredLanguage: user?.preferredLanguage || 'en',
-    })
+    setForm({ fullName: user?.fullName || '', language: user?.language || 'en' })
     setSaved(false)
     setEditing(true)
   }
@@ -41,11 +54,8 @@ export default function AdminProfile() {
     .slice(0, 2)
     .toUpperCase()
 
-  const pendingCount = mockResources.filter((r) => r.status === 'pending').length
-  const currentLanguageLabel = languageOptions.find((l) => l.code === user?.preferredLanguage)?.label
-  const memberSince = user?.joinedAt
-    ? new Date(user.joinedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
-    : '—'
+  const pendingCount = resources.filter((r) => r.status === 'pending').length
+  const currentLanguageLabel = languageOptions.find((l) => l.code === user?.language)?.label
 
   return (
     <div className="profile-page">
@@ -55,7 +65,6 @@ export default function AdminProfile() {
           <div className="profile-identity">
             <h2>{user?.fullName}</h2>
             <p className="profile-subline">Administrator / Teacher</p>
-            <p className="profile-subline muted-on-dark">{t('profile.memberSince')} {memberSince}</p>
           </div>
           {!editing && (
             <button className="btn-outline-light" onClick={startEditing}>{t('profile.editProfile')}</button>
@@ -66,19 +75,19 @@ export default function AdminProfile() {
       <div className="stat-tiles">
         <div className="stat-tile tile-mint">
           <div className="tile-label">{t('adminDashboard.totalStudents')}</div>
-          <div className="tile-value">{mockStudents.length}</div>
+          <div className="tile-value">{loading ? '—' : studentsCount}</div>
         </div>
         <div className="stat-tile tile-lavender">
           <div className="tile-label">{t('nav.quizzes')}</div>
-          <div className="tile-value">{mockQuizzes.length}</div>
+          <div className="tile-value">{loading ? '—' : quizzesCount}</div>
         </div>
         <div className="stat-tile tile-cream">
           <div className="tile-label">{t('nav.manageResources')}</div>
-          <div className="tile-value">{mockResources.length}</div>
+          <div className="tile-value">{loading ? '—' : resources.length}</div>
         </div>
         <div className="stat-tile tile-blush">
           <div className="tile-label">{t('adminDashboard.pendingApprovals')}</div>
-          <div className="tile-value">{pendingCount}</div>
+          <div className="tile-value">{loading ? '—' : pendingCount}</div>
         </div>
       </div>
 
@@ -122,14 +131,15 @@ export default function AdminProfile() {
 
             <label>{t('profile.preferredLanguage')}</label>
             <select
-              value={form.preferredLanguage}
-              onChange={(e) => handleChange('preferredLanguage', e.target.value)}
+              value={form.language}
+              onChange={(e) => handleChange('language', e.target.value)}
             >
               {languageOptions.map((l) => (
                 <option key={l.code} value={l.code}>{l.label}</option>
               ))}
             </select>
 
+            {saveError && <p className="form-error">{saveError}</p>}
             <div className="form-actions">
               <button type="submit">{t('common.save')}</button>
               <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>

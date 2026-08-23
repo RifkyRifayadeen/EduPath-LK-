@@ -1,0 +1,87 @@
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:4000/api'
+
+async function request(path, { method = 'GET', body, auth = true } = {}) {
+  const headers = { 'Content-Type': 'application/json' }
+  if (auth) {
+    const token = localStorage.getItem('edupath_token')
+    if (token) headers.Authorization = `Bearer ${token}`
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  return data
+}
+
+async function uploadBook(file, subjectId, topicId, subtopicId, bookTitle) {
+  const token = localStorage.getItem('edupath_token')
+  const form = new FormData()
+  form.append('file', file)
+  form.append('subjectId', subjectId)
+  if (topicId) form.append('topicId', topicId)
+  if (subtopicId) form.append('subtopicId', subtopicId)
+  if (bookTitle) form.append('bookTitle', bookTitle)
+
+  const res = await fetch(`${API_BASE}/admin/books/upload`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`)
+  return data
+}
+
+export const api = {
+  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
+  register: (fullName, email, password, role = 'student') =>
+    request('/auth/register', { method: 'POST', body: { fullName, email, password, role }, auth: false }),
+  getCurriculum: () => request('/curriculum'),
+  addSubject: (name, icon) => request('/curriculum/subjects', { method: 'POST', body: { name, icon } }),
+  renameSubject: (id, name) => request(`/curriculum/subjects/${id}`, { method: 'PATCH', body: { name } }),
+  deleteSubject: (id) => request(`/curriculum/subjects/${id}`, { method: 'DELETE' }),
+  addTopic: (subjectId, name) => request('/curriculum/topics', { method: 'POST', body: { subjectId, name } }),
+  renameTopic: (id, name) => request(`/curriculum/topics/${id}`, { method: 'PATCH', body: { name } }),
+  deleteTopic: (id) => request(`/curriculum/topics/${id}`, { method: 'DELETE' }),
+  addSubtopic: (topicId, subjectId, name) =>
+    request('/curriculum/subtopics', { method: 'POST', body: { topicId, subjectId, name } }),
+  renameSubtopic: (id, name) => request(`/curriculum/subtopics/${id}`, { method: 'PATCH', body: { name } }),
+  deleteSubtopic: (id) => request(`/curriculum/subtopics/${id}`, { method: 'DELETE' }),
+  getQuizzes: (subtopicId) => request(`/quizzes${subtopicId ? `?subtopicId=${subtopicId}` : ''}`),
+  createQuiz: (subjectId, topicId, subtopicId) =>
+    request('/quizzes', { method: 'POST', body: { subjectId, topicId, subtopicId, questions: [] } }),
+  updateQuizQuestions: (quizId, questions) => request(`/quizzes/${quizId}`, { method: 'PATCH', body: { questions } }),
+  deleteQuiz: (quizId) => request(`/quizzes/${quizId}`, { method: 'DELETE' }),
+  submitQuizAttempt: (quizId, answers) =>
+    request(`/quizzes/${quizId}/attempts`, { method: 'POST', body: { answers } }),
+  getWeaknesses: () => request('/weaknesses'),
+  getLearningPath: () => request('/learning-path'),
+  getStudySchedule: () => request('/study-schedule'),
+  getProgress: () => request('/progress'),
+  getProgressHistory: () => request('/progress/history'),
+  getStudents: () => request('/admin/students'),
+  setStudentStatus: (id, status) => request(`/admin/students/${id}`, { method: 'PATCH', body: { status } }),
+  getAdmins: () => request('/admin/admins'),
+  addAdmin: (fullName, email, password, permissions) =>
+    request('/admin/admins', { method: 'POST', body: { fullName, email, password, permissions } }),
+  updateAdmin: (id, payload) => request(`/admin/admins/${id}`, { method: 'PATCH', body: payload }),
+  deleteAdmin: (id) => request(`/admin/admins/${id}`, { method: 'DELETE' }),
+  updateProfile: (fields) => request('/auth/profile', { method: 'PATCH', body: fields }),
+  changePassword: (currentPassword, newPassword) =>
+    request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
+  getResources: (params = {}) => {
+    const qs = new URLSearchParams(params).toString()
+    return request(`/resources${qs ? `?${qs}` : ''}`)
+  },
+  addResource: (payload) => request('/resources', { method: 'POST', body: payload }),
+  setResourceStatus: (id, status) => request(`/resources/${id}`, { method: 'PATCH', body: { status } }),
+  deleteResource: (id) => request(`/resources/${id}`, { method: 'DELETE' }),
+  autoSearchResources: (subjectId, topicId, subtopicId) =>
+    request('/admin/resources/auto-search', { method: 'POST', body: { subjectId, topicId, subtopicId } }),
+  uploadBook,
+}

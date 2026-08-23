@@ -1,83 +1,102 @@
-import { useState } from 'react'
-import { mockQuizzes, mockCurriculum } from '../../mockData'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
-
-let nextQuizId = 100
-let nextQuestionId = 100
 
 const emptyQuestionForm = { question: '', option1: '', option2: '', option3: '', option4: '', answer: '' }
 
 export default function ManageQuizzes() {
   const { t } = useLanguage()
-  const [quizzes, setQuizzes] = useState(mockQuizzes)
+  const [curriculum, setCurriculum] = useState([])
+  const [quizzes, setQuizzes] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   const [showAddQuiz, setShowAddQuiz] = useState(false)
-  const [newSubject, setNewSubject] = useState('')
-  const [newTopic, setNewTopic] = useState('')
-  const [newSubtopic, setNewSubtopic] = useState('')
+  const [newSubjectId, setNewSubjectId] = useState('')
+  const [newTopicId, setNewTopicId] = useState('')
+  const [newSubtopicId, setNewSubtopicId] = useState('')
   const [addQuizError, setAddQuizError] = useState('')
 
   const [addQuestionFor, setAddQuestionFor] = useState(null)
   const [questionForm, setQuestionForm] = useState(emptyQuestionForm)
 
-  const subjectData = mockCurriculum.find((s) => s.subject === newSubject)
+  function reload() {
+    return Promise.all([api.getCurriculum(), api.getQuizzes()])
+      .then(([c, q]) => { setCurriculum(c); setQuizzes(q) })
+      .catch((err) => setError(err.message))
+  }
+
+  useEffect(() => { reload().finally(() => setLoading(false)) }, [])
+
+  if (loading) return <div className="card">Loading...</div>
+
+  function nameFor(kind, id) {
+    for (const s of curriculum) {
+      if (kind === 'subject' && s.id === id) return s.name
+      for (const t2 of s.topics) {
+        if (kind === 'topic' && t2.id === id) return t2.name
+        for (const st of t2.subtopics) {
+          if (kind === 'subtopic' && st.id === id) return st.name
+        }
+      }
+    }
+    return '—'
+  }
+
+  const subjectData = curriculum.find((s) => s.id === newSubjectId)
   const topics = subjectData?.topics || []
-  const topicData = topics.find((t2) => t2.topic === newTopic)
+  const topicData = topics.find((t2) => t2.id === newTopicId)
   const subtopics = topicData?.subtopics || []
 
   function handleSubjectChange(value) {
-    setNewSubject(value)
-    setNewTopic('')
-    setNewSubtopic('')
+    setNewSubjectId(value)
+    setNewTopicId('')
+    setNewSubtopicId('')
   }
 
   function handleTopicChange(value) {
-    setNewTopic(value)
-    setNewSubtopic('')
+    setNewTopicId(value)
+    setNewSubtopicId('')
   }
 
-  function handleAddQuiz(e) {
+  async function handleAddQuiz(e) {
     e.preventDefault()
     setAddQuizError('')
-    if (!newSubject || !newTopic || !newSubtopic) {
+    if (!newSubjectId || !newTopicId || !newSubtopicId) {
       setAddQuizError('Select a subject, topic, and sub-topic.')
       return
     }
-    const exists = quizzes.some(
-      (q) => q.subject === newSubject && q.topic === newTopic && q.subtopic === newSubtopic
-    )
+    const exists = quizzes.some((q) => q.subtopicId === newSubtopicId)
     if (exists) {
       setAddQuizError('A quiz for this sub-topic already exists below.')
       return
     }
-    const id = `q${nextQuizId++}`
-    setQuizzes((prev) => [...prev, { id, subject: newSubject, topic: newTopic, subtopic: newSubtopic, questions: [] }])
-    setNewSubject('')
-    setNewTopic('')
-    setNewSubtopic('')
-    setShowAddQuiz(false)
+    try {
+      await api.createQuiz(newSubjectId, newTopicId, newSubtopicId)
+      setNewSubjectId('')
+      setNewTopicId('')
+      setNewSubtopicId('')
+      setShowAddQuiz(false)
+      await reload()
+    } catch (err) { setAddQuizError(err.message) }
   }
 
-  function removeQuiz(quizId) {
-    setQuizzes((prev) => prev.filter((q) => q.id !== quizId))
+  async function removeQuiz(quizId) {
+    if (!window.confirm('Delete this quiz and all its questions?')) return
+    try { await api.deleteQuiz(quizId); await reload() } catch (err) { setError(err.message) }
   }
 
-  function removeQuestion(quizId, questionId) {
-    setQuizzes((prev) =>
-      prev.map((q) => (q.id === quizId ? { ...q, questions: q.questions.filter((qq) => qq.id !== questionId) } : q))
-    )
+  async function removeQuestion(quiz, index) {
+    const nextQuestions = quiz.questions.filter((_, i) => i !== index)
+    try { await api.updateQuizQuestions(quiz.id, nextQuestions); await reload() } catch (err) { setError(err.message) }
   }
 
-  function editQuestion(quizId, question) {
-    const text = window.prompt('Edit question text', question.question)
+  async function editQuestion(quiz, index) {
+    const current = quiz.questions[index]
+    const text = window.prompt('Edit question text', current.question)
     if (!text || !text.trim()) return
-    setQuizzes((prev) =>
-      prev.map((q) =>
-        q.id === quizId
-          ? { ...q, questions: q.questions.map((qq) => (qq.id === question.id ? { ...qq, question: text.trim() } : qq)) }
-          : q
-      )
-    )
+    const nextQuestions = quiz.questions.map((q, i) => (i === index ? { ...q, question: text.trim() } : q))
+    try { await api.updateQuizQuestions(quiz.id, nextQuestions); await reload() } catch (err) { setError(err.message) }
   }
 
   function startAddQuestion(quizId) {
@@ -85,21 +104,21 @@ export default function ManageQuizzes() {
     setQuestionForm(emptyQuestionForm)
   }
 
-  function handleAddQuestion(quizId) {
+  async function handleAddQuestion(quiz) {
     const { question, option1, option2, option3, option4, answer } = questionForm
     const options = [option1, option2, option3, option4].map((o) => o.trim()).filter(Boolean)
-    if (!question.trim() || options.length < 2 || !answer.trim()) return
-    if (!options.includes(answer.trim())) return
-    const id = `qq${nextQuestionId++}`
-    setQuizzes((prev) =>
-      prev.map((q) =>
-        q.id === quizId
-          ? { ...q, questions: [...q.questions, { id, question: question.trim(), options, answer: answer.trim() }] }
-          : q
-      )
-    )
-    setAddQuestionFor(null)
-    setQuestionForm(emptyQuestionForm)
+    const correctAnswer = options.indexOf(answer.trim())
+    if (!question.trim() || options.length < 2 || correctAnswer === -1) {
+      setError('Fill the question, at least 2 options, and an answer that matches one option exactly.')
+      return
+    }
+    const nextQuestions = [...quiz.questions, { question: question.trim(), options, correctAnswer }]
+    try {
+      await api.updateQuizQuestions(quiz.id, nextQuestions)
+      setAddQuestionFor(null)
+      setQuestionForm(emptyQuestionForm)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
   return (
@@ -109,27 +128,29 @@ export default function ManageQuizzes() {
         <button className="btn-cta-solid" onClick={() => setShowAddQuiz((v) => !v)}>+ Add New Quiz</button>
       </div>
 
+      {error && <p className="form-error">{error}</p>}
+
       {showAddQuiz && (
         <div className="card add-subject-panel">
           <h4>New Quiz</h4>
           <p className="muted">Pick the sub-topic this quiz belongs to — questions are added afterward.</p>
           <form className="inline-form" onSubmit={handleAddQuiz}>
-            <select value={newSubject} onChange={(e) => handleSubjectChange(e.target.value)}>
+            <select value={newSubjectId} onChange={(e) => handleSubjectChange(e.target.value)}>
               <option value="">{t('quiz.selectSubject')}</option>
-              {mockCurriculum.map((s) => (
-                <option key={s.id} value={s.subject}>{s.subject}</option>
+              {curriculum.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-            <select value={newTopic} onChange={(e) => handleTopicChange(e.target.value)} disabled={!newSubject}>
+            <select value={newTopicId} onChange={(e) => handleTopicChange(e.target.value)} disabled={!newSubjectId}>
               <option value="">{t('quiz.selectTopic')}</option>
               {topics.map((t2) => (
-                <option key={t2.id} value={t2.topic}>{t2.topic}</option>
+                <option key={t2.id} value={t2.id}>{t2.name}</option>
               ))}
             </select>
-            <select value={newSubtopic} onChange={(e) => setNewSubtopic(e.target.value)} disabled={!newTopic}>
+            <select value={newSubtopicId} onChange={(e) => setNewSubtopicId(e.target.value)} disabled={!newTopicId}>
               <option value="">{t('quiz.selectSubtopic')}</option>
               {subtopics.map((st) => (
-                <option key={st} value={st}>{st}</option>
+                <option key={st.id} value={st.id}>{st.name}</option>
               ))}
             </select>
             <button type="submit">{t('common.add')}</button>
@@ -144,7 +165,7 @@ export default function ManageQuizzes() {
       {quizzes.map((q) => (
         <div className="card" key={q.id}>
           <div className="row-between">
-            <h3>{q.subject} › {q.topic} › {q.subtopic}</h3>
+            <h3>{nameFor('subject', q.subjectId)} › {nameFor('topic', q.topicId)} › {nameFor('subtopic', q.subtopicId)}</h3>
             <button className="btn-small btn-danger" onClick={() => removeQuiz(q.id)}>{t('common.delete')} Quiz</button>
           </div>
           <table className="data-table">
@@ -152,14 +173,14 @@ export default function ManageQuizzes() {
               <tr><th>Question</th><th>Options</th><th>Correct Answer</th><th>{t('common.actions')}</th></tr>
             </thead>
             <tbody>
-              {q.questions.map((qq) => (
-                <tr key={qq.id}>
+              {q.questions.map((qq, idx) => (
+                <tr key={idx}>
                   <td>{qq.question}</td>
                   <td>{qq.options.join(', ')}</td>
-                  <td><span className="badge badge-low">{qq.answer}</span></td>
+                  <td><span className="badge badge-low">{qq.options[qq.correctAnswer]}</span></td>
                   <td>
-                    <button className="btn-small" onClick={() => editQuestion(q.id, qq)}>{t('common.edit')}</button>
-                    <button className="btn-small btn-danger" onClick={() => removeQuestion(q.id, qq.id)}>{t('common.delete')}</button>
+                    <button className="btn-small" onClick={() => editQuestion(q, idx)}>{t('common.edit')}</button>
+                    <button className="btn-small btn-danger" onClick={() => removeQuestion(q, idx)}>{t('common.delete')}</button>
                   </td>
                 </tr>
               ))}
@@ -188,7 +209,7 @@ export default function ManageQuizzes() {
                 onChange={(e) => setQuestionForm((f) => ({ ...f, answer: e.target.value }))}
               />
               <div className="inline-form" style={{ marginBottom: 0 }}>
-                <button className="btn-small" onClick={() => handleAddQuestion(q.id)}>{t('common.add')} Question</button>
+                <button className="btn-small" onClick={() => handleAddQuestion(q)}>{t('common.add')} Question</button>
                 <button className="btn-small" onClick={() => setAddQuestionFor(null)}>{t('common.cancel')}</button>
               </div>
             </div>

@@ -9,19 +9,29 @@ export default function Login() {
   const [role, setRole] = useState('student')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    login(email, password, role)
-    navigate(role === 'admin' ? '/admin' : '/')
+    setError('')
+    setLoading(true)
+    try {
+      const loggedInUser = await login(email, password)
+      navigate(loggedInUser.role === 'admin' ? '/admin' : '/')
+    } catch (err) {
+      setError(err.message || 'Login failed')
+    } finally {
+      setLoading(false)
+    }
   }
 
   function fillDemo(demoRole) {
     setRole(demoRole)
-    setEmail(demoRole === 'admin' ? 'admin@example.com' : 'kavindu@example.com')
-    setPassword('demo1234')
+    setEmail(demoRole === 'admin' ? 'admin@edupath.lk' : 'student@edupath.lk')
+    setPassword('password123')
   }
 
   return (
@@ -83,7 +93,11 @@ export default function Login() {
           </button>
         </div>
 
-        <button type="submit" className="auth-diag-submit">Log In</button>
+        {error && <p className="auth-diag-error" style={{ color: '#dc2626', fontSize: 13, margin: '0 0 12px' }}>{error}</p>}
+
+        <button type="submit" className="auth-diag-submit" disabled={loading}>
+          {loading ? 'Logging in...' : 'Log In'}
+        </button>
 
         <p className="auth-diag-switch">
           Don't have an account? <Link to="/register">Sign Up</Link>

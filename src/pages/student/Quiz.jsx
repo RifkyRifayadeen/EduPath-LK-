@@ -1,62 +1,96 @@
-import { useState } from 'react'
-import { mockCurriculum, mockQuizzes, mockWeaknesses } from '../../mockData'
+import { useState, useEffect } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 
 export default function Quiz() {
   const { t } = useLanguage()
-  const [subject, setSubject] = useState('')
-  const [topic, setTopic] = useState('')
-  const [subtopic, setSubtopic] = useState('')
+  const [curriculum, setCurriculum] = useState([])
+  const [weaknesses, setWeaknesses] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [subjectId, setSubjectId] = useState('')
+  const [topicId, setTopicId] = useState('')
+  const [subtopicId, setSubtopicId] = useState('')
+
+  const [availableQuiz, setAvailableQuiz] = useState(null)
+  const [checkingQuiz, setCheckingQuiz] = useState(false)
 
   const [activeQuiz, setActiveQuiz] = useState(null)
   const [answers, setAnswers] = useState({})
-  const [submitted, setSubmitted] = useState(false)
+  const [result, setResult] = useState(null)
   const [questionIndex, setQuestionIndex] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
 
-  const subjectData = mockCurriculum.find((s) => s.subject === subject)
+  useEffect(() => {
+    Promise.all([api.getCurriculum(), api.getWeaknesses()])
+      .then(([curriculumData, weaknessData]) => {
+        setCurriculum(curriculumData)
+        setWeaknesses(weaknessData)
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const subjectData = curriculum.find((s) => s.id === subjectId)
   const topics = subjectData?.topics || []
-  const topicData = topics.find((t2) => t2.topic === topic)
+  const topicData = topics.find((t2) => t2.id === topicId)
   const subtopics = topicData?.subtopics || []
 
-  const matchedQuiz = mockQuizzes.find(
-    (q) => q.subject === subject && q.topic === topic && q.subtopic === subtopic
-  )
+  useEffect(() => {
+    if (!subtopicId) { setAvailableQuiz(null); return }
+    setCheckingQuiz(true)
+    api.getQuizzes(subtopicId)
+      .then((quizzes) => setAvailableQuiz(quizzes[0] || null))
+      .catch(() => setAvailableQuiz(null))
+      .finally(() => setCheckingQuiz(false))
+  }, [subtopicId])
 
   function handleSubjectChange(value) {
-    setSubject(value)
-    setTopic('')
-    setSubtopic('')
+    setSubjectId(value)
+    setTopicId('')
+    setSubtopicId('')
   }
 
   function handleTopicChange(value) {
-    setTopic(value)
-    setSubtopic('')
+    setTopicId(value)
+    setSubtopicId('')
   }
 
   function pickFromRecommended(w) {
-    setSubject(w.subject)
-    setTopic(w.topic)
-    setSubtopic(w.subtopic)
+    setSubjectId(w.subjectId)
+    setTopicId(w.topicId)
+    setSubtopicId(w.subtopicId)
   }
 
   function handleStart() {
-    if (matchedQuiz) {
-      setActiveQuiz(matchedQuiz)
+    if (availableQuiz) {
+      setActiveQuiz(availableQuiz)
       setAnswers({})
-      setSubmitted(false)
+      setResult(null)
       setQuestionIndex(0)
     }
   }
 
-  function handleAnswer(qid, option) {
-    setAnswers((prev) => ({ ...prev, [qid]: option }))
+  function handleAnswer(qIndex, optIndex) {
+    setAnswers((prev) => ({ ...prev, [qIndex]: optIndex }))
   }
 
-  function handleNext() {
+  async function handleNext() {
     if (questionIndex < activeQuiz.questions.length - 1) {
       setQuestionIndex((i) => i + 1)
-    } else {
-      setSubmitted(true)
+      return
+    }
+    setSubmitting(true)
+    try {
+      const orderedAnswers = activeQuiz.questions.map((_, i) => answers[i])
+      const res = await api.submitQuizAttempt(activeQuiz.id, orderedAnswers)
+      setResult(res)
+      api.getWeaknesses().then(setWeaknesses).catch(() => {})
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -66,17 +100,24 @@ export default function Quiz() {
 
   function handleTryAnother() {
     setActiveQuiz(null)
-    setSubmitted(false)
+    setResult(null)
     setAnswers({})
     setQuestionIndex(0)
   }
 
-  if (activeQuiz && submitted) {
-    const score = activeQuiz.questions.filter((q) => answers[q.id] === q.answer).length
+  if (loading) return <div className="card">Loading...</div>
+  if (error) return <div className="card form-error">{error}</div>
+
+  if (activeQuiz && result) {
     return (
       <div className="card">
-        <h2>{t('quiz.results')} — {activeQuiz.subtopic}</h2>
-        <p className="result-score">{t('quiz.score')}: {score} / {activeQuiz.questions.length}</p>
+        <h2>{t('quiz.results')}</h2>
+        <p className="result-score">{t('quiz.score')}: {result.score} / {result.total} ({result.accuracy}%)</p>
+        {!result.aiUpdated && (
+          <p className="muted" style={{ fontSize: 13 }}>
+            (AI engine unreachable — this attempt was saved, but weakness analysis wasn't updated.)
+          </p>
+        )}
         <button className="btn-cta-standalone" onClick={handleTryAnother}>{t('quiz.tryAnother')}</button>
       </div>
     )
@@ -91,7 +132,7 @@ export default function Quiz() {
     return (
       <div className="card">
         <div className="quiz-progress-header">
-          <span className="quiz-progress-title">{activeQuiz.subtopic}</span>
+          <span className="quiz-progress-title">Question {questionIndex + 1}</span>
           <span className="muted">{t('quiz.question')} {questionIndex + 1} {t('quiz.of')} {total}</span>
         </div>
         <div className="quiz-progress-track">
@@ -101,13 +142,13 @@ export default function Quiz() {
         <div className="quiz-question quiz-question-single">
           <p><strong>{q.question}</strong></p>
           <div className="quiz-options">
-            {q.options.map((opt) => (
+            {q.options.map((opt, optIndex) => (
               <label key={opt} className="quiz-option">
                 <input
                   type="radio"
-                  name={q.id}
-                  checked={answers[q.id] === opt}
-                  onChange={() => handleAnswer(q.id, opt)}
+                  name={`q-${questionIndex}`}
+                  checked={answers[questionIndex] === optIndex}
+                  onChange={() => handleAnswer(questionIndex, optIndex)}
                 />
                 {opt}
               </label>
@@ -119,8 +160,12 @@ export default function Quiz() {
           <button className="btn-secondary-outline" onClick={handlePrevious} disabled={questionIndex === 0}>
             {t('quiz.previous')}
           </button>
-          <button className="btn-cta-solid" onClick={handleNext} disabled={!answers[q.id]}>
-            {isLast ? t('quiz.submit') : t('quiz.next')}
+          <button
+            className="btn-cta-solid"
+            onClick={handleNext}
+            disabled={answers[questionIndex] === undefined || submitting}
+          >
+            {submitting ? '...' : isLast ? t('quiz.submit') : t('quiz.next')}
           </button>
         </div>
       </div>
@@ -134,46 +179,47 @@ export default function Quiz() {
 
       <div className="card">
         <label className="quiz-select-label">{t('quiz.subjectLabel')}</label>
-        <select value={subject} onChange={(e) => handleSubjectChange(e.target.value)}>
+        <select value={subjectId} onChange={(e) => handleSubjectChange(e.target.value)}>
           <option value="">{t('quiz.selectSubject')}</option>
-          {mockCurriculum.map((s) => (
-            <option key={s.id} value={s.subject}>{s.subject}</option>
+          {curriculum.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
           ))}
         </select>
 
         <label className="quiz-select-label">{t('quiz.topicLabel')}</label>
-        <select value={topic} onChange={(e) => handleTopicChange(e.target.value)} disabled={!subject}>
+        <select value={topicId} onChange={(e) => handleTopicChange(e.target.value)} disabled={!subjectId}>
           <option value="">{t('quiz.selectTopic')}</option>
           {topics.map((t2) => (
-            <option key={t2.id} value={t2.topic}>{t2.topic}</option>
+            <option key={t2.id} value={t2.id}>{t2.name}</option>
           ))}
         </select>
 
         <label className="quiz-select-label">{t('quiz.subtopicLabel')}</label>
-        <select value={subtopic} onChange={(e) => setSubtopic(e.target.value)} disabled={!topic}>
+        <select value={subtopicId} onChange={(e) => setSubtopicId(e.target.value)} disabled={!topicId}>
           <option value="">{t('quiz.selectSubtopic')}</option>
           {subtopics.map((st) => (
-            <option key={st} value={st}>{st}</option>
+            <option key={st.id} value={st.id}>{st.name}</option>
           ))}
         </select>
 
         <div className="ai-hint-banner">{t('quiz.aiHint')}</div>
 
-        {subtopic && !matchedQuiz && <p className="form-error">{t('quiz.noQuizYet')}</p>}
+        {subtopicId && !checkingQuiz && !availableQuiz && <p className="form-error">{t('quiz.noQuizYet')}</p>}
 
-        <button className="btn-cta-standalone" onClick={handleStart} disabled={!matchedQuiz}>{t('quiz.start')}</button>
+        <button className="btn-cta-standalone" onClick={handleStart} disabled={!availableQuiz}>{t('quiz.start')}</button>
       </div>
 
       <h4 className="section-eyebrow">{t('quiz.aiRecommended')}</h4>
       <div className="recommended-list">
-        {mockWeaknesses.map((w) => (
+        {weaknesses.length === 0 && <p className="muted">No weak areas detected yet — take a quiz to get started.</p>}
+        {weaknesses.map((w) => (
           <div className="recommended-row" key={w.id} onClick={() => pickFromRecommended(w)}>
             <div>
-              <div className="recommended-title">{w.subtopic}</div>
-              <div className="muted">{w.subject}</div>
+              <div className="recommended-title">{w.subtopicName}</div>
+              <div className="muted">{w.subjectName}</div>
             </div>
             <div className="recommended-right">
-              <span className="badge badge-high">{w.accuracy}% accuracy</span>
+              <span className={`badge badge-${w.severity.toLowerCase()}`}>{w.accuracy}% accuracy</span>
             </div>
           </div>
         ))}

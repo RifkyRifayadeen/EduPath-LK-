@@ -1,28 +1,47 @@
 import { createContext, useContext, useState } from 'react'
-import { mockUser, mockAdminUser } from './mockData'
+import { api } from './api'
 
 const AuthContext = createContext(null)
+const TOKEN_KEY = 'edupath_token'
+const USER_KEY = 'edupath_user'
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(() => {
+    const stored = localStorage.getItem(USER_KEY)
+    return stored ? JSON.parse(stored) : null
+  })
 
-  // Mock login: any credentials succeed. `role` picks which mock profile + route set to use
-  // until real Firebase Auth + a `role` field on the users collection replaces this.
-  function login(email, _password, role = 'student') {
-    const base = role === 'admin' ? mockAdminUser : mockUser
-    setUser({ ...base, email, role })
+  function persist(token, userData) {
+    localStorage.setItem(TOKEN_KEY, token)
+    localStorage.setItem(USER_KEY, JSON.stringify(userData))
+    setUser(userData)
   }
 
-  function register(fullName, email, _password) {
-    setUser({ ...mockUser, fullName, email, role: 'student' })
+  async function login(email, password) {
+    const { token, user: userData } = await api.login(email, password)
+    persist(token, userData)
+    return userData
+  }
+
+  async function register(fullName, email, password) {
+    const { token, user: userData } = await api.register(fullName, email, password, 'student')
+    persist(token, userData)
+    return userData
   }
 
   function logout() {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(USER_KEY)
     setUser(null)
   }
 
-  function updateProfile(fields) {
-    setUser((prev) => ({ ...prev, ...fields }))
+  async function updateProfile(fields) {
+    await api.updateProfile(fields)
+    setUser((prev) => {
+      const next = { ...prev, ...fields }
+      localStorage.setItem(USER_KEY, JSON.stringify(next))
+      return next
+    })
   }
 
   return (

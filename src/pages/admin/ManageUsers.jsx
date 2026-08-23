@@ -1,23 +1,34 @@
-import { useState } from 'react'
-import { mockUsersAdmin } from '../../mockData'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
 
-let nextUserId = 100
-
 function initialsOf(name) {
-  return name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+  return (name || '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
 export default function ManageUsers() {
   const { t } = useLanguage()
-  const [users, setUsers] = useState(mockUsersAdmin)
+  const [users, setUsers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
 
-  const [showInvite, setShowInvite] = useState(false)
-  const [form, setForm] = useState({ fullName: '', email: '', role: 'student', language: 'en', school: '' })
-  const [inviteError, setInviteError] = useState('')
+  function reload() {
+    return Promise.all([api.getStudents(), api.getAdmins()])
+      .then(([students, admins]) => {
+        setUsers([
+          ...students.map((s) => ({ ...s, role: 'student' })),
+          ...admins.map((a) => ({ ...a, role: 'admin' })),
+        ])
+      })
+      .catch((err) => setError(err.message))
+  }
+
+  useEffect(() => { reload().finally(() => setLoading(false)) }, [])
+
+  if (loading) return <div className="card">Loading...</div>
 
   const visible = users.filter((u) => {
     if (roleFilter !== 'all' && u.role !== roleFilter) return false
@@ -25,34 +36,13 @@ export default function ManageUsers() {
     return true
   })
 
-  function toggleStatus(id) {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' } : u))
-    )
-  }
-
-  function handleInvite(e) {
-    e.preventDefault()
-    setInviteError('')
-    if (!form.fullName.trim() || !form.email.trim()) {
-      setInviteError('Full name and email are required.')
-      return
-    }
-    if (users.some((u) => u.email.toLowerCase() === form.email.trim().toLowerCase())) {
-      setInviteError('A user with this email already exists.')
-      return
-    }
-    const id = `u${nextUserId++}`
-    setUsers((prev) => [
-      ...prev,
-      {
-        id, fullName: form.fullName.trim(), email: form.email.trim(), role: form.role,
-        language: form.language, school: form.role === 'student' ? form.school.trim() || '—' : '—',
-        status: 'active',
-      },
-    ])
-    setForm({ fullName: '', email: '', role: 'student', language: 'en', school: '' })
-    setShowInvite(false)
+  async function toggleStatus(u) {
+    try {
+      const nextStatus = u.status === 'active' ? (u.role === 'admin' ? 'inactive' : 'suspended') : 'active'
+      if (u.role === 'admin') await api.updateAdmin(u.id, { status: nextStatus })
+      else await api.setStudentStatus(u.id, nextStatus)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
   const roleFilters = [
@@ -68,49 +58,13 @@ export default function ManageUsers() {
           <h2>{t('admin.manageUsers')}</h2>
           <p className="muted manage-res-subtitle">{t('manageUsers.subtitle')}</p>
         </div>
-        <button className="btn-cta-solid" onClick={() => setShowInvite((v) => !v)}>
-          + {t('manageUsers.inviteUser')}
-        </button>
       </div>
 
-      {showInvite && (
-        <div className="card add-subject-panel">
-          <h4>{t('manageUsers.newUser')}</h4>
-          <form className="profile-form" onSubmit={handleInvite}>
-            <label>{t('manageUsers.fullName')}</label>
-            <input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="Full name" />
-
-            <label>{t('manageUsers.email')}</label>
-            <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="name@example.com" />
-
-            <label>{t('manageUsers.role')}</label>
-            <select value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}>
-              <option value="student">{t('manageUsers.student')}</option>
-              <option value="admin">{t('manageUsers.admin')}</option>
-            </select>
-
-            <label>{t('manageUsers.language')}</label>
-            <select value={form.language} onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}>
-              {languageOptions.map((l) => (
-                <option key={l.code} value={l.code}>{l.label}</option>
-              ))}
-            </select>
-
-            {form.role === 'student' && (
-              <>
-                <label>{t('manageUsers.school')}</label>
-                <input value={form.school} onChange={(e) => setForm((f) => ({ ...f, school: e.target.value }))} placeholder="School name" />
-              </>
-            )}
-
-            <div className="form-actions">
-              <button type="submit">{t('manageUsers.inviteUser')}</button>
-              <button type="button" className="btn-secondary-outline" onClick={() => setShowInvite(false)}>{t('common.cancel')}</button>
-            </div>
-            {inviteError && <p className="form-error">{inviteError}</p>}
-          </form>
-        </div>
-      )}
+      {error && <p className="form-error">{error}</p>}
+      <p className="muted">
+        Students register themselves via the public sign-up page. Admin accounts can only be created
+        under Admin → Settings → Admin Management (no public admin registration).
+      </p>
 
       <div className="card manage-res-table-card">
         <div className="row-between manage-res-toolbar">
@@ -160,15 +114,14 @@ export default function ManageUsers() {
                 </td>
                 <td><span className={`badge ${u.role === 'admin' ? 'badge-video' : 'badge-notes'}`}>{u.role}</span></td>
                 <td>{languageOptions.find((l) => l.code === u.language)?.label}</td>
-                <td>{u.school}</td>
+                <td>{u.school || '—'}</td>
                 <td>
                   <span className={`status-pill ${u.status !== 'active' ? 'status-pill-inactive' : ''}`}>
                     {u.status === 'active' ? t('manageUsers.active') : t('manageUsers.suspended')}
                   </span>
                 </td>
                 <td>
-                  <button className="btn-small">{t('common.edit')}</button>
-                  <button className={`btn-small ${u.status === 'active' ? 'btn-danger' : 'btn-approve'}`} onClick={() => toggleStatus(u.id)}>
+                  <button className={`btn-small ${u.status === 'active' ? 'btn-danger' : 'btn-approve'}`} onClick={() => toggleStatus(u)}>
                     {u.status === 'active' ? t('manageUsers.suspend') : t('manageUsers.reactivate')}
                   </button>
                 </td>

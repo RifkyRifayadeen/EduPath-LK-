@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../AuthContext'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
-import { mockSubjects, mockAchievements } from '../../mockData'
+import { api } from '../../api'
 
 export default function Profile() {
   const { user, updateProfile } = useAuth()
@@ -13,19 +13,29 @@ export default function Profile() {
     fullName: user?.fullName || '',
     grade: user?.grade || '',
     school: user?.school || '',
-    preferredLanguage: user?.preferredLanguage || 'en',
+    language: user?.language || 'en',
   })
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [progress, setProgress] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    api.getProgress().then(setProgress).catch(() => {}).finally(() => setLoading(false))
+  }, [])
 
   function handleChange(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }))
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    updateProfile(form)
-    setSaved(true)
-    setEditing(false)
+    setSaveError('')
+    try {
+      await updateProfile(form)
+      setSaved(true)
+      setEditing(false)
+    } catch (err) { setSaveError(err.message) }
   }
 
   function startEditing() {
@@ -33,7 +43,7 @@ export default function Profile() {
       fullName: user?.fullName || '',
       grade: user?.grade || '',
       school: user?.school || '',
-      preferredLanguage: user?.preferredLanguage || 'en',
+      language: user?.language || 'en',
     })
     setSaved(false)
     setEditing(true)
@@ -46,12 +56,17 @@ export default function Profile() {
     .slice(0, 2)
     .toUpperCase()
 
-  const avgProgress = Math.round(mockSubjects.reduce((sum, s) => sum + s.progress, 0) / mockSubjects.length)
-  const earnedCount = mockAchievements.filter((a) => a.earned).length
-  const currentLanguageLabel = languageOptions.find((l) => l.code === user?.preferredLanguage)?.label
-  const memberSince = user?.joinedAt
-    ? new Date(user.joinedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
-    : '—'
+  const currentLanguageLabel = languageOptions.find((l) => l.code === user?.language)?.label
+
+  // Real achievements, mirroring the logic in Progress.jsx — derived from actual quiz activity.
+  const quizzesTaken = progress?.quizzesTaken ?? 0
+  const achievements = [
+    { id: 'first-quiz', title: 'First Steps', earned: quizzesTaken >= 1 },
+    { id: 'five-quizzes', title: 'Building Momentum', earned: quizzesTaken >= 5 },
+    { id: 'strong-accuracy', title: 'Sharp Mind', earned: (progress?.avgAccuracy ?? 0) >= 75 },
+    { id: 'ten-quizzes', title: 'Dedicated Learner', earned: quizzesTaken >= 10 },
+  ]
+  const earnedCount = achievements.filter((a) => a.earned).length
 
   return (
     <div className="profile-page">
@@ -60,8 +75,7 @@ export default function Profile() {
           <div className="avatar-circle avatar-lg">{initials}</div>
           <div className="profile-identity">
             <h2>{user?.fullName}</h2>
-            <p className="profile-subline">{user?.grade} · {user?.school}</p>
-            <p className="profile-subline muted-on-dark">{t('profile.memberSince')} {memberSince}</p>
+            <p className="profile-subline">{user?.grade || '—'} · {user?.school || '—'}</p>
           </div>
           {!editing && (
             <button className="btn-outline-light" onClick={startEditing}>{t('profile.editProfile')}</button>
@@ -71,15 +85,15 @@ export default function Profile() {
 
       <div className="stat-cards">
         <div className="stat-card">
-          <div className="stat-value">{mockSubjects.length}</div>
-          <div className="stat-label">{t('profile.subjectsTracked')}</div>
+          <div className="stat-value">{progress?.weakSubtopics ?? 0}</div>
+          <div className="stat-label">Weak Sub-topics</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value">{avgProgress}%</div>
+          <div className="stat-value">{loading ? '—' : `${progress?.avgAccuracy ?? 0}%`}</div>
           <div className="stat-label">{t('profile.avgProgress')}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value">{earnedCount}/{mockAchievements.length}</div>
+          <div className="stat-value">{earnedCount}/{achievements.length}</div>
           <div className="stat-label">{t('profile.achievementsEarned')}</div>
         </div>
       </div>
@@ -142,14 +156,15 @@ export default function Profile() {
 
             <label>{t('profile.preferredLanguage')}</label>
             <select
-              value={form.preferredLanguage}
-              onChange={(e) => handleChange('preferredLanguage', e.target.value)}
+              value={form.language}
+              onChange={(e) => handleChange('language', e.target.value)}
             >
               {languageOptions.map((l) => (
                 <option key={l.code} value={l.code}>{l.label}</option>
               ))}
             </select>
 
+            {saveError && <p className="form-error">{saveError}</p>}
             <div className="form-actions">
               <button type="submit">{t('common.save')}</button>
               <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>
@@ -166,7 +181,7 @@ export default function Profile() {
           <Link to="/progress" className="link-muted">{t('profile.viewAll')}</Link>
         </div>
         <div className="achievement-grid">
-          {mockAchievements.map((a) => (
+          {achievements.map((a) => (
             <div className={`achievement-card ${a.earned ? 'earned' : 'locked'}`} key={a.id}>
               <div>{a.title}</div>
             </div>

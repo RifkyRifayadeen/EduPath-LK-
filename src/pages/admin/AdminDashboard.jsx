@@ -1,17 +1,33 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../AuthContext'
 import { useLanguage } from '../../LanguageContext'
-import { mockStudents, mockResources, mockQuizzes, mockBooks } from '../../mockData'
+import { api } from '../../api'
 
 export default function AdminDashboard() {
   const { user } = useAuth()
   const { t } = useLanguage()
+  const [students, setStudents] = useState([])
+  const [quizzes, setQuizzes] = useState([])
+  const [resources, setResources] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const pendingCount = mockResources.filter((r) => r.status === 'pending').length
-  const avgClassProgress = Math.round(
-    mockStudents.reduce((sum, s) => sum + s.avgProgress, 0) / mockStudents.length
-  )
-  const atRiskStudents = mockStudents.filter((s) => s.avgProgress < 60)
+  useEffect(() => {
+    Promise.all([api.getStudents(), api.getQuizzes(), api.getResources()])
+      .then(([s, q, r]) => { setStudents(s); setQuizzes(q); setResources(r) })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  if (loading) return <div className="card">Loading...</div>
+  if (error) return <div className="card form-error">{error}</div>
+
+  const pendingCount = resources.filter((r) => r.status === 'pending').length
+  const avgClassProgress = students.length
+    ? Math.round(students.reduce((sum, s) => sum + s.avgProgress, 0) / students.length)
+    : 0
+  const atRiskStudents = students.filter((s) => s.avgProgress > 0 && s.avgProgress < 60)
 
   return (
     <div>
@@ -21,7 +37,7 @@ export default function AdminDashboard() {
       <div className="stat-tiles">
         <div className="stat-tile tile-mint">
           <div className="tile-label">{t('adminDashboard.totalStudents')}</div>
-          <div className="tile-value">{mockStudents.length}</div>
+          <div className="tile-value">{students.length}</div>
         </div>
         <div className="stat-tile tile-lavender">
           <div className="tile-label">{t('adminDashboard.avgClassProgress')}</div>
@@ -29,7 +45,7 @@ export default function AdminDashboard() {
         </div>
         <div className="stat-tile tile-cream">
           <div className="tile-label">{t('adminDashboard.totalQuizzes')}</div>
-          <div className="tile-value">{mockQuizzes.length}</div>
+          <div className="tile-value">{quizzes.length}</div>
         </div>
         <div className="stat-tile tile-blush">
           <div className="tile-label">{t('adminDashboard.pendingApprovals')}</div>
@@ -56,8 +72,8 @@ export default function AdminDashboard() {
               {atRiskStudents.map((s) => (
                 <tr key={s.id}>
                   <td>{s.fullName}</td>
-                  <td>{s.school}</td>
-                  <td>{s.weakSubjects.join(', ')}</td>
+                  <td>{s.school || '—'}</td>
+                  <td>{s.weakSubjects.join(', ') || '—'}</td>
                   <td><span className="badge badge-high">{s.avgProgress}%</span></td>
                 </tr>
               ))}
@@ -80,15 +96,11 @@ export default function AdminDashboard() {
             <h3>{t('adminDashboard.contentLibrary')}</h3>
             <div className="info-row">
               <span className="info-label">{t('nav.quizzes')}</span>
-              <span className="info-value">{mockQuizzes.length}</span>
+              <span className="info-value">{quizzes.length}</span>
             </div>
             <div className="info-row">
               <span className="info-label">{t('nav.manageResources')}</span>
-              <span className="info-value">{mockResources.length}</span>
-            </div>
-            <div className="info-row">
-              <span className="info-label">{t('adminDashboard.booksUploaded')}</span>
-              <span className="info-value">{mockBooks.length}</span>
+              <span className="info-value">{resources.length}</span>
             </div>
           </div>
         </div>

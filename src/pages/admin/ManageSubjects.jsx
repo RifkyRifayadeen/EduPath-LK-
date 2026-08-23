@@ -1,14 +1,14 @@
-import { useState } from 'react'
-import { mockCurriculum } from '../../mockData'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
-
-let nextId = 100
 
 export default function ManageSubjects() {
   const { t } = useLanguage()
-  const [curriculum, setCurriculum] = useState(mockCurriculum)
+  const [curriculum, setCurriculum] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
-  const [expanded, setExpanded] = useState(() => new Set([mockCurriculum[0]?.id]))
+  const [expanded, setExpanded] = useState(new Set())
 
   const [showAddSubject, setShowAddSubject] = useState(false)
   const [newSubjectName, setNewSubjectName] = useState('')
@@ -19,13 +19,22 @@ export default function ManageSubjects() {
   const [addSubtopicFor, setAddSubtopicFor] = useState(null)
   const [newSubtopicName, setNewSubtopicName] = useState('')
 
+  function reload() {
+    return api.getCurriculum().then(setCurriculum).catch((err) => setError(err.message))
+  }
+
+  useEffect(() => {
+    reload().finally(() => setLoading(false))
+  }, [])
+
+  if (loading) return <div className="card">Loading...</div>
+
   const totalTopics = curriculum.reduce((sum, s) => sum + s.topics.length, 0)
   const totalSubtopics = curriculum.reduce(
     (sum, s) => sum + s.topics.reduce((tSum, t2) => tSum + t2.subtopics.length, 0),
     0
   )
-
-  const visible = curriculum.filter((s) => s.subject.toLowerCase().includes(search.trim().toLowerCase()))
+  const visible = curriculum.filter((s) => s.name.toLowerCase().includes(search.trim().toLowerCase()))
 
   function toggleExpand(id) {
     setExpanded((prev) => {
@@ -35,111 +44,68 @@ export default function ManageSubjects() {
     })
   }
 
-  function handleAddSubject(e) {
+  async function handleAddSubject(e) {
     e.preventDefault()
     if (!newSubjectName.trim()) return
-    const id = `s${nextId++}`
-    setCurriculum((prev) => [...prev, { id, subject: newSubjectName.trim(), topics: [] }])
-    setNewSubjectName('')
-    setShowAddSubject(false)
-    setExpanded((prev) => new Set(prev).add(id))
+    try {
+      await api.addSubject(newSubjectName.trim())
+      setNewSubjectName('')
+      setShowAddSubject(false)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function removeSubject(id) {
-    setCurriculum((prev) => prev.filter((s) => s.id !== id))
+  async function removeSubject(id) {
+    if (!window.confirm('Delete this subject and everything under it?')) return
+    try { await api.deleteSubject(id); await reload() } catch (err) { setError(err.message) }
   }
 
-  function renameSubject(id, current) {
+  async function renameSubject(id, current) {
     const name = window.prompt('Rename subject', current)
     if (!name || !name.trim()) return
-    setCurriculum((prev) => prev.map((s) => (s.id === id ? { ...s, subject: name.trim() } : s)))
+    try { await api.renameSubject(id, name.trim()); await reload() } catch (err) { setError(err.message) }
   }
 
-  function handleAddTopic(subjectId) {
+  async function handleAddTopic(subjectId) {
     if (!newTopicName.trim()) return
-    const id = `t${nextId++}`
-    setCurriculum((prev) =>
-      prev.map((s) =>
-        s.id === subjectId ? { ...s, topics: [...s.topics, { id, topic: newTopicName.trim(), subtopics: [] }] } : s
-      )
-    )
-    setNewTopicName('')
-    setAddTopicFor(null)
+    try {
+      await api.addTopic(subjectId, newTopicName.trim())
+      setNewTopicName('')
+      setAddTopicFor(null)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function removeTopic(subjectId, topicId) {
-    setCurriculum((prev) =>
-      prev.map((s) => (s.id === subjectId ? { ...s, topics: s.topics.filter((t2) => t2.id !== topicId) } : s))
-    )
+  async function removeTopic(topicId) {
+    if (!window.confirm('Delete this topic and its sub-topics?')) return
+    try { await api.deleteTopic(topicId); await reload() } catch (err) { setError(err.message) }
   }
 
-  function renameTopic(subjectId, topicId, current) {
+  async function renameTopic(topicId, current) {
     const name = window.prompt('Rename topic', current)
     if (!name || !name.trim()) return
-    setCurriculum((prev) =>
-      prev.map((s) =>
-        s.id === subjectId
-          ? { ...s, topics: s.topics.map((t2) => (t2.id === topicId ? { ...t2, topic: name.trim() } : t2)) }
-          : s
-      )
-    )
+    try { await api.renameTopic(topicId, name.trim()); await reload() } catch (err) { setError(err.message) }
   }
 
-  function handleAddSubtopic(subjectId, topicId) {
+  async function handleAddSubtopic(subjectId, topicId) {
     if (!newSubtopicName.trim()) return
-    setCurriculum((prev) =>
-      prev.map((s) =>
-        s.id === subjectId
-          ? {
-              ...s,
-              topics: s.topics.map((t2) =>
-                t2.id === topicId ? { ...t2, subtopics: [...t2.subtopics, newSubtopicName.trim()] } : t2
-              ),
-            }
-          : s
-      )
-    )
-    setNewSubtopicName('')
-    setAddSubtopicFor(null)
+    try {
+      await api.addSubtopic(topicId, subjectId, newSubtopicName.trim())
+      setNewSubtopicName('')
+      setAddSubtopicFor(null)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function removeSubtopic(subjectId, topicId, subtopicIndex) {
-    setCurriculum((prev) =>
-      prev.map((s) =>
-        s.id === subjectId
-          ? {
-              ...s,
-              topics: s.topics.map((t2) =>
-                t2.id === topicId
-                  ? { ...t2, subtopics: t2.subtopics.filter((_, i) => i !== subtopicIndex) }
-                  : t2
-              ),
-            }
-          : s
-      )
-    )
+  async function removeSubtopic(subtopicId) {
+    if (!window.confirm('Delete this sub-topic?')) return
+    try { await api.deleteSubtopic(subtopicId); await reload() } catch (err) { setError(err.message) }
   }
 
-  function renameSubtopic(subjectId, topicId, subtopicIndex, current) {
+  async function renameSubtopic(subtopicId, current) {
     const name = window.prompt('Rename sub-topic', current)
     if (!name || !name.trim()) return
-    setCurriculum((prev) =>
-      prev.map((s) =>
-        s.id === subjectId
-          ? {
-              ...s,
-              topics: s.topics.map((t2) =>
-                t2.id === topicId
-                  ? {
-                      ...t2,
-                      subtopics: t2.subtopics.map((st, i) => (i === subtopicIndex ? name.trim() : st)),
-                    }
-                  : t2
-              ),
-            }
-          : s
-      )
-    )
+    try { await api.renameSubtopic(subtopicId, name.trim()); await reload() } catch (err) { setError(err.message) }
   }
 
   return (
@@ -153,6 +119,8 @@ export default function ManageSubjects() {
         </div>
         <button className="btn-cta-solid" onClick={() => setShowAddSubject((v) => !v)}>+ Add Subject</button>
       </div>
+
+      {error && <p className="form-error">{error}</p>}
 
       {showAddSubject && (
         <div className="card add-subject-panel">
@@ -194,10 +162,10 @@ export default function ManageSubjects() {
                 <button className="tree-toggle" onClick={() => toggleExpand(s.id)}>
                   {isExpanded ? '▾' : '▸'}
                 </button>
-                <span className="subject-name" onClick={() => toggleExpand(s.id)}>{s.subject}</span>
+                <span className="subject-name" onClick={() => toggleExpand(s.id)}>{s.name}</span>
                 <div className="subject-row-right">
                   <span className="muted">{s.topics.length} topics</span>
-                  <button className="btn-small" onClick={() => renameSubject(s.id, s.subject)}>{t('common.edit')}</button>
+                  <button className="btn-small" onClick={() => renameSubject(s.id, s.name)}>{t('common.edit')}</button>
                   <button className="btn-small btn-danger" onClick={() => removeSubject(s.id)}>{t('common.delete')}</button>
                 </div>
               </div>
@@ -207,11 +175,11 @@ export default function ManageSubjects() {
                   {s.topics.map((topic) => (
                     <div key={topic.id}>
                       <div className="topic-row">
-                        <span className="topic-name">{topic.topic}</span>
+                        <span className="topic-name">{topic.name}</span>
                         <div className="subject-row-right">
                           <span className="muted">{topic.subtopics.length} sub-topics</span>
-                          <button className="btn-small" onClick={() => renameTopic(s.id, topic.id, topic.topic)}>{t('common.edit')}</button>
-                          <button className="btn-small btn-danger" onClick={() => removeTopic(s.id, topic.id)}>{t('common.delete')}</button>
+                          <button className="btn-small" onClick={() => renameTopic(topic.id, topic.name)}>{t('common.edit')}</button>
+                          <button className="btn-small btn-danger" onClick={() => removeTopic(topic.id)}>{t('common.delete')}</button>
                           <button
                             className="btn-small btn-approve"
                             onClick={() => { setAddSubtopicFor(topic.id); setNewSubtopicName('') }}
@@ -221,12 +189,12 @@ export default function ManageSubjects() {
                         </div>
                       </div>
 
-                      {topic.subtopics.map((st, idx) => (
-                        <div className="subtopic-row" key={idx}>
-                          <span className="subtopic-name">└ {st}</span>
+                      {topic.subtopics.map((st) => (
+                        <div className="subtopic-row" key={st.id}>
+                          <span className="subtopic-name">└ {st.name}</span>
                           <div className="subject-row-right">
-                            <button className="btn-small" onClick={() => renameSubtopic(s.id, topic.id, idx, st)}>{t('common.edit')}</button>
-                            <button className="btn-small btn-danger" onClick={() => removeSubtopic(s.id, topic.id, idx)}>{t('common.delete')}</button>
+                            <button className="btn-small" onClick={() => renameSubtopic(st.id, st.name)}>{t('common.edit')}</button>
+                            <button className="btn-small btn-danger" onClick={() => removeSubtopic(st.id)}>{t('common.delete')}</button>
                           </div>
                         </div>
                       ))}
@@ -262,7 +230,7 @@ export default function ManageSubjects() {
                       className="btn-small add-topic-btn"
                       onClick={() => { setAddTopicFor(s.id); setNewTopicName('') }}
                     >
-                      + Add Topic to {s.subject}
+                      + Add Topic to {s.name}
                     </button>
                   )}
                 </div>

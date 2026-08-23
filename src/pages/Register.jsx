@@ -7,13 +7,23 @@ export default function Register() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
   const { register } = useAuth()
   const navigate = useNavigate()
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    register(fullName, email, password)
-    navigate('/')
+    setError('')
+    setLoading(true)
+    try {
+      await register(fullName, email, password)
+      navigate('/')
+    } catch (err) {
+      setError(err.message || 'Registration failed')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -48,7 +58,11 @@ export default function Register() {
           placeholder="**************"
         />
 
-        <button type="submit" className="auth-diag-submit">Sign Up</button>
+        {error && <p className="auth-diag-error" style={{ color: '#dc2626', fontSize: 13, margin: '0 0 12px' }}>{error}</p>}
+
+        <button type="submit" className="auth-diag-submit" disabled={loading}>
+          {loading ? 'Creating account...' : 'Sign Up'}
+        </button>
 
         <p className="auth-diag-switch">
           Already have an account? <Link to="/login">Log In</Link>

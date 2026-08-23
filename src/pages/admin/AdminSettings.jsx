@@ -1,10 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useAuth } from '../../AuthContext'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
-import { mockAdmins, adminPermissionCatalogue } from '../../mockData'
-
-let nextAdminId = 100
+import { adminPermissionCatalogue } from '../../permissionCatalogue'
 
 export default function AdminSettings() {
   const { user } = useAuth()
@@ -12,44 +11,50 @@ export default function AdminSettings() {
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' })
   const [passwordSaved, setPasswordSaved] = useState(false)
   const [passwordError, setPasswordError] = useState('')
-  const [notif, setNotif] = useState({ pending: true, students: true, weekly: false })
 
-  const [admins, setAdmins] = useState(mockAdmins)
+  const [admins, setAdmins] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [showAddAdmin, setShowAddAdmin] = useState(false)
   const [newAdminName, setNewAdminName] = useState('')
   const [newAdminEmail, setNewAdminEmail] = useState('')
+  const [newAdminPassword, setNewAdminPassword] = useState('')
   const [newAdminPermissions, setNewAdminPermissions] = useState([])
   const [addAdminError, setAddAdminError] = useState('')
 
   const [editPermissionsFor, setEditPermissionsFor] = useState(null)
   const [editPermissionsDraft, setEditPermissionsDraft] = useState([])
 
+  function reload() {
+    return api.getAdmins().then(setAdmins).catch((err) => setError(err.message))
+  }
+
+  useEffect(() => { reload().finally(() => setLoading(false)) }, [])
+
   function togglePermission(list, key) {
     return list.includes(key) ? list.filter((k) => k !== key) : [...list, key]
   }
 
-  function handleAddAdmin(e) {
+  async function handleAddAdmin(e) {
     e.preventDefault()
     setAddAdminError('')
-    if (!newAdminName.trim() || !newAdminEmail.trim()) {
-      setAddAdminError('Full name and email are required.')
+    if (!newAdminName.trim() || !newAdminEmail.trim() || !newAdminPassword.trim()) {
+      setAddAdminError('Full name, email, and password are required.')
       return
     }
     if (admins.some((a) => a.email.toLowerCase() === newAdminEmail.trim().toLowerCase())) {
       setAddAdminError('An admin with this email already exists.')
       return
     }
-    const id = `a${nextAdminId++}`
-    setAdmins((prev) => [
-      ...prev,
-      { id, fullName: newAdminName.trim(), email: newAdminEmail.trim(), status: 'active', permissions: newAdminPermissions },
-    ])
-    // In the real system: POST /admin/admins — creates a Firebase Auth user + users doc with role="admin",
-    // and (optionally) emails them an invite/reset-password link. There is no self-service admin sign-up.
-    setNewAdminName('')
-    setNewAdminEmail('')
-    setNewAdminPermissions([])
-    setShowAddAdmin(false)
+    try {
+      await api.addAdmin(newAdminName.trim(), newAdminEmail.trim(), newAdminPassword, newAdminPermissions)
+      setNewAdminName('')
+      setNewAdminEmail('')
+      setNewAdminPassword('')
+      setNewAdminPermissions([])
+      setShowAddAdmin(false)
+      await reload()
+    } catch (err) { setAddAdminError(err.message) }
   }
 
   function startEditPermissions(admin) {
@@ -57,39 +62,47 @@ export default function AdminSettings() {
     setEditPermissionsDraft(admin.permissions)
   }
 
-  function saveEditPermissions(adminId) {
-    setAdmins((prev) => prev.map((a) => (a.id === adminId ? { ...a, permissions: editPermissionsDraft } : a)))
-    setEditPermissionsFor(null)
+  async function saveEditPermissions(adminId) {
+    try {
+      await api.updateAdmin(adminId, { permissions: editPermissionsDraft })
+      setEditPermissionsFor(null)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function toggleStatus(admin) {
+  async function toggleStatus(admin) {
     if (admin.email === user?.email) return
-    setAdmins((prev) =>
-      prev.map((a) => (a.id === admin.id ? { ...a, status: a.status === 'active' ? 'inactive' : 'active' } : a))
-    )
+    try {
+      await api.updateAdmin(admin.id, { status: admin.status === 'active' ? 'inactive' : 'active' })
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function removeAdmin(admin) {
+  async function removeAdmin(admin) {
     if (admin.email === user?.email) return
-    setAdmins((prev) => prev.filter((a) => a.id !== admin.id))
+    if (!window.confirm(`Remove admin ${admin.fullName}?`)) return
+    try {
+      await api.deleteAdmin(admin.id)
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function handlePasswordSubmit(e) {
+  async function handlePasswordSubmit(e) {
     e.preventDefault()
     setPasswordSaved(false)
+    setPasswordError('')
     if (passwordForm.next !== passwordForm.confirm) {
       setPasswordError('New password and confirmation do not match.')
       return
     }
-    // No backend yet — this only validates the form locally.
-    setPasswordError('')
-    setPasswordSaved(true)
-    setPasswordForm({ current: '', next: '', confirm: '' })
+    try {
+      await api.changePassword(passwordForm.current, passwordForm.next)
+      setPasswordSaved(true)
+      setPasswordForm({ current: '', next: '', confirm: '' })
+    } catch (err) { setPasswordError(err.message) }
   }
 
-  function toggleNotif(key) {
-    setNotif((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
+  if (loading) return <div className="card">Loading...</div>
 
   return (
     <div>
@@ -97,6 +110,8 @@ export default function AdminSettings() {
         <h2>{t('settings.title')}</h2>
         <p className="muted">{t('settings.subtitle')}</p>
       </div>
+
+      {error && <p className="form-error">{error}</p>}
 
       <div className="card">
         <h3>{t('settings.changePassword')}</h3>
@@ -126,31 +141,6 @@ export default function AdminSettings() {
           {passwordError && <p className="form-error">{passwordError}</p>}
           {passwordSaved && <p className="form-success">{t('settings.passwordUpdated')}</p>}
         </form>
-      </div>
-
-      <div className="card">
-        <h3>{t('settings.notifications')}</h3>
-        <div className="toggle-row">
-          <span>Notify me about new pending resource approvals</span>
-          <label className="toggle-switch">
-            <input type="checkbox" checked={notif.pending} onChange={() => toggleNotif('pending')} />
-            <span className="toggle-track"><span className="toggle-thumb" /></span>
-          </label>
-        </div>
-        <div className="toggle-row">
-          <span>Notify me when a student is flagged at-risk</span>
-          <label className="toggle-switch">
-            <input type="checkbox" checked={notif.students} onChange={() => toggleNotif('students')} />
-            <span className="toggle-track"><span className="toggle-thumb" /></span>
-          </label>
-        </div>
-        <div className="toggle-row">
-          <span>Email me a weekly class performance summary</span>
-          <label className="toggle-switch">
-            <input type="checkbox" checked={notif.weekly} onChange={() => toggleNotif('weekly')} />
-            <span className="toggle-track"><span className="toggle-thumb" /></span>
-          </label>
-        </div>
       </div>
 
       <div className="card">
@@ -186,6 +176,14 @@ export default function AdminSettings() {
                 value={newAdminEmail}
                 onChange={(e) => setNewAdminEmail(e.target.value)}
                 placeholder="bandara@example.com"
+              />
+
+              <label>Password</label>
+              <input
+                type="password"
+                value={newAdminPassword}
+                onChange={(e) => setNewAdminPassword(e.target.value)}
+                placeholder="Temporary password"
               />
 
               <label>{t('adminMgmt.permissions')}</label>
@@ -228,7 +226,7 @@ export default function AdminSettings() {
                     </div>
                     <div className="muted admin-mgmt-email">{admin.email}</div>
                     <div className="admin-mgmt-permissions">
-                      {admin.permissions.length === 0
+                      {(admin.permissions || []).length === 0
                         ? <span className="muted">{t('adminMgmt.noPermissions')}</span>
                         : admin.permissions.map((key) => {
                             const perm = adminPermissionCatalogue.find((p) => p.key === key)
@@ -291,12 +289,6 @@ export default function AdminSettings() {
             )
           })}
         </div>
-      </div>
-
-      <div className="card danger-zone">
-        <h3>{t('settings.dangerZone')}</h3>
-        <p className="muted">{t('settings.deleteWarning')}</p>
-        <button className="btn-small btn-danger" disabled>{t('settings.deleteAccount')}</button>
       </div>
     </div>
   )

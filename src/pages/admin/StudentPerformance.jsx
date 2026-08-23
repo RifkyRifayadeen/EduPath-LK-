@@ -1,4 +1,5 @@
-import { mockStudents } from '../../mockData'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
 
@@ -9,7 +10,7 @@ function progressColor(value) {
 }
 
 function initialsOf(name) {
-  return name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+  return (name || '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
 function mostCommon(values) {
@@ -20,12 +21,22 @@ function mostCommon(values) {
 
 export default function StudentPerformance() {
   const { t } = useLanguage()
+  const [students, setStudents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const activeCount = mockStudents.filter((s) => s.status === 'active').length
-  const platformAvg = Math.round(
-    mockStudents.reduce((sum, s) => sum + s.avgProgress, 0) / mockStudents.length
-  )
-  const mostWeakSubject = mostCommon(mockStudents.flatMap((s) => s.weakSubjects))
+  useEffect(() => {
+    api.getStudents().then(setStudents).catch((err) => setError(err.message)).finally(() => setLoading(false))
+  }, [])
+
+  if (loading) return <div className="card">Loading...</div>
+  if (error) return <div className="card form-error">{error}</div>
+
+  const activeCount = students.filter((s) => s.status === 'active').length
+  const platformAvg = students.length
+    ? Math.round(students.reduce((sum, s) => sum + s.avgProgress, 0) / students.length)
+    : 0
+  const mostWeakSubject = mostCommon(students.flatMap((s) => s.weakSubjects))
 
   return (
     <div>
@@ -48,17 +59,18 @@ export default function StudentPerformance() {
       </div>
 
       <div className="student-perf-list">
-        {mockStudents.map((s) => (
+        {students.map((s) => (
           <div className="card student-perf-row" key={s.id}>
             <div className="student-perf-left">
               <div className="avatar-circle">{initialsOf(s.fullName)}</div>
               <div>
                 <div className="student-perf-name">{s.fullName}</div>
                 <div className="muted student-perf-contact">
-                  {s.email} · {s.grade} · {s.school}
+                  {s.email} · {s.grade || '—'} · {s.school || '—'}
                 </div>
                 <div className="student-perf-weak">
                   <span className="student-perf-weak-label">{t('studentPerf.weakSubjects')}</span>
+                  {s.weakSubjects.length === 0 && <span className="muted">None yet</span>}
                   {s.weakSubjects.map((w) => (
                     <span className="badge badge-pastpaper" key={w}>{w}</span>
                   ))}
@@ -85,10 +97,10 @@ export default function StudentPerformance() {
                   />
                 </div>
               </div>
-              <button className="btn-small student-perf-detail-btn">{t('studentPerf.viewDetail')}</button>
             </div>
           </div>
         ))}
+        {students.length === 0 && <p className="muted">No students have registered yet.</p>}
       </div>
     </div>
   )

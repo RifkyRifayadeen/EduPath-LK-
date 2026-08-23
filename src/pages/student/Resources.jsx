@@ -1,33 +1,40 @@
-import { useState } from 'react'
-import { mockResources } from '../../mockData'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
 
 const TYPE_META = {
-  Video: { badgeClass: 'badge-video', actionKey: 'watchVideo' },
-  Notes: { badgeClass: 'badge-notes', actionKey: 'viewNotes' },
-  'Past Paper': { badgeClass: 'badge-pastpaper', actionKey: 'openPastPaper' },
+  video: { label: 'Video', badgeClass: 'badge-video', actionKey: 'watchVideo' },
+  notes: { label: 'Notes', badgeClass: 'badge-notes', actionKey: 'viewNotes' },
+  pastPaper: { label: 'Past Paper', badgeClass: 'badge-pastpaper', actionKey: 'openPastPaper' },
 }
 
 const SOURCE_LABEL_KEY = { manual: 'sourceManual', api: 'sourceApi', ai_generated: 'sourceAiGenerated' }
 
-// Corner label reflects the resource's language, not its source: English content is
-// treated as international (EN), Sinhala/Tamil content is flagged as local (LK).
 function languageIcon(langCode) {
   return langCode === 'en' ? 'EN' : 'LK'
 }
 
 export default function Resources() {
   const { t } = useLanguage()
+  const [resources, setResources] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [langFilter, setLangFilter] = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
   const [search, setSearch] = useState('')
+  const [openNotes, setOpenNotes] = useState(null)
 
-  // Only approved resources reach students — pending AI-searched/AI-generated items
-  // sit in the admin approval queue until reviewed.
-  const approved = mockResources.filter((r) => r.status === 'approved')
+  useEffect(() => {
+    // Only approved resources reach students — pending AI-searched/AI-generated items
+    // sit in the admin approval queue until reviewed.
+    api.getResources({ status: 'approved' })
+      .then(setResources)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [])
 
-  const visible = approved.filter((r) => {
+  const visible = resources.filter((r) => {
     if (langFilter !== 'all' && r.language !== langFilter) return false
     if (typeFilter !== 'all' && r.type !== typeFilter) return false
     if (search.trim() && !r.title.toLowerCase().includes(search.trim().toLowerCase())) return false
@@ -36,10 +43,13 @@ export default function Resources() {
 
   const typeFilters = [
     { value: 'all', label: t('resources.all') },
-    { value: 'Video', label: t('resources.video') },
-    { value: 'Notes', label: t('resources.notes') },
-    { value: 'Past Paper', label: t('resources.pastPaper') },
+    { value: 'video', label: t('resources.video') },
+    { value: 'notes', label: t('resources.notes') },
+    { value: 'pastPaper', label: t('resources.pastPaper') },
   ]
+
+  if (loading) return <div className="card">Loading...</div>
+  if (error) return <div className="card form-error">{error}</div>
 
   return (
     <div>
@@ -75,24 +85,35 @@ export default function Resources() {
 
       <div className="resource-grid">
         {visible.map((r) => {
-          const type = TYPE_META[r.type]
-          const sourceLabel = t(`resources.${SOURCE_LABEL_KEY[r.source]}`)
+          const type = TYPE_META[r.type] || TYPE_META.notes
+          const sourceLabel = t(`resources.${SOURCE_LABEL_KEY[r.source] || 'sourceManual'}`)
           return (
             <div className="resource-card-v2" key={r.id}>
               <div className="resource-card-top">
-                <span className={`badge ${type.badgeClass}`}>{r.type}</span>
+                <span className={`badge ${type.badgeClass}`}>{type.label}</span>
                 <span className="resource-source-icon" title={sourceLabel}>{languageIcon(r.language)}</span>
               </div>
               <h4 className="resource-card-title">{r.title}</h4>
               <div className="resource-meta-row">
-                <span>{r.subject}</span>
+                <span>{r.subjectName}</span>
                 <span>{languageOptions.find((l) => l.code === r.language)?.label}</span>
               </div>
               <div className="resource-meta-row">
-                <span>{r.subtopic}</span>
+                <span>{r.subtopicName}</span>
                 <span>{sourceLabel}</span>
               </div>
-              <button className="resource-action-btn">{t(`resources.${type.actionKey}`)}</button>
+              {r.content ? (
+                <button className="resource-action-btn" onClick={() => setOpenNotes(openNotes === r.id ? null : r.id)}>
+                  {openNotes === r.id ? 'Hide Notes' : t(`resources.${type.actionKey}`)}
+                </button>
+              ) : (
+                <a className="resource-action-btn" href={r.url || '#'} target="_blank" rel="noreferrer" style={{ display: 'inline-block', textAlign: 'center' }}>
+                  {t(`resources.${type.actionKey}`)}
+                </a>
+              )}
+              {openNotes === r.id && r.content && (
+                <p className="muted" style={{ whiteSpace: 'pre-wrap', marginTop: 10, fontSize: 13 }}>{r.content}</p>
+              )}
             </div>
           )
         })}

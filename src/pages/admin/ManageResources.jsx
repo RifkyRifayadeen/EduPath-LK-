@@ -1,9 +1,7 @@
-import { useState } from 'react'
-import { mockResources, mockBooks, mockCurriculum } from '../../mockData'
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
-
-let nextId = 100
 
 const SOURCE_META = {
   manual: { labelKey: 'sourceManual' },
@@ -11,93 +9,159 @@ const SOURCE_META = {
   ai_generated: { labelKey: 'sourceAi' },
 }
 
-const TYPE_BADGE = { Video: 'badge-video', Notes: 'badge-notes', 'Past Paper': 'badge-pastpaper' }
+const TYPE_BADGE = { video: 'badge-video', notes: 'badge-notes', pastPaper: 'badge-pastpaper' }
 
 export default function ManageResources() {
   const { t } = useLanguage()
-  const [resources, setResources] = useState(mockResources)
-  const [books, setBooks] = useState(mockBooks)
+  const [curriculum, setCurriculum] = useState([])
+  const [resources, setResources] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
-
-  const [showUpload, setShowUpload] = useState(false)
-  const [fileName, setFileName] = useState('')
-  const [uploadSubject, setUploadSubject] = useState(mockCurriculum[0].subject)
 
   const [showAddResource, setShowAddResource] = useState(false)
   const [form, setForm] = useState({
-    title: '', type: 'Video', subject: '', topic: '', subtopic: '', language: 'en', link: '',
+    title: '', type: 'video', subjectId: '', topicId: '', subtopicId: '', language: 'en', link: '',
   })
   const [addError, setAddError] = useState('')
 
-  const [autoSearchMessage, setAutoSearchMessage] = useState('')
+  const [showAutoSearch, setShowAutoSearch] = useState(false)
+  const [searchSubjectId, setSearchSubjectId] = useState('')
+  const [searchTopicId, setSearchTopicId] = useState('')
+  const [searchSubtopicId, setSearchSubtopicId] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [searchResult, setSearchResult] = useState(null)
+  const [searchError, setSearchError] = useState('')
 
-  const subjectData = mockCurriculum.find((s) => s.subject === form.subject)
+  const [showUpload, setShowUpload] = useState(false)
+  const [uploadFile, setUploadFile] = useState(null)
+  const [uploadSubjectId, setUploadSubjectId] = useState('')
+  const [uploadTopicId, setUploadTopicId] = useState('')
+  const [uploadSubtopicId, setUploadSubtopicId] = useState('')
+  const [uploadTitle, setUploadTitle] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [uploadResult, setUploadResult] = useState(null)
+  const [uploadError, setUploadError] = useState('')
+
+  function reload() {
+    return Promise.all([api.getCurriculum(), api.getResources()])
+      .then(([c, r]) => { setCurriculum(c); setResources(r) })
+      .catch((err) => setError(err.message))
+  }
+
+  useEffect(() => { reload().finally(() => setLoading(false)) }, [])
+
+  if (loading) return <div className="card">Loading...</div>
+
+  const subjectData = curriculum.find((s) => s.id === form.subjectId)
   const topics = subjectData?.topics || []
-  const topicData = topics.find((t2) => t2.topic === form.topic)
+  const topicData = topics.find((t2) => t2.id === form.topicId)
   const subtopics = topicData?.subtopics || []
 
   const visible = resources.filter((r) => r.title.toLowerCase().includes(search.trim().toLowerCase()))
 
-  function handleUpload(e) {
-    e.preventDefault()
-    if (!fileName.trim()) return
-    setBooks((prev) => [
-      ...prev,
-      { id: `b${prev.length + 1}`, title: fileName, subject: uploadSubject, uploadedAt: new Date().toISOString().slice(0, 10), chapters: 0 },
-    ])
-    setFileName('')
-    setShowUpload(false)
-  }
-
   function handleFormChange(field, value) {
     setForm((f) => {
       const next = { ...f, [field]: value }
-      if (field === 'subject') { next.topic = ''; next.subtopic = '' }
-      if (field === 'topic') { next.subtopic = '' }
+      if (field === 'subjectId') { next.topicId = ''; next.subtopicId = '' }
+      if (field === 'topicId') { next.subtopicId = '' }
       return next
     })
   }
 
-  function handleAddResource(e) {
+  async function handleAddResource(e) {
     e.preventDefault()
     setAddError('')
-    if (!form.title.trim() || !form.subject || !form.topic || !form.subtopic) {
+    if (!form.title.trim() || !form.subjectId || !form.topicId || !form.subtopicId) {
       setAddError('Title, subject, topic, and sub-topic are required.')
       return
     }
-    const id = `r${nextId++}`
-    setResources((prev) => [
-      ...prev,
-      {
-        id, title: form.title.trim(), type: form.type, subject: form.subject, topic: form.topic,
-        subtopic: form.subtopic, language: form.language, source: 'manual', status: 'approved',
-      },
-    ])
-    setForm({ title: '', type: 'Video', subject: '', topic: '', subtopic: '', language: 'en', link: '' })
-    setShowAddResource(false)
+    try {
+      await api.addResource({
+        title: form.title.trim(), type: form.type, subjectId: form.subjectId, topicId: form.topicId,
+        subtopicId: form.subtopicId, language: form.language, url: form.link || null, source: 'manual',
+      })
+      setForm({ title: '', type: 'video', subjectId: '', topicId: '', subtopicId: '', language: 'en', link: '' })
+      setShowAddResource(false)
+      await reload()
+    } catch (err) { setAddError(err.message) }
   }
 
-  function removeResource(id) {
-    setResources((prev) => prev.filter((r) => r.id !== id))
+  async function removeResource(id) {
+    if (!window.confirm('Delete this resource?')) return
+    try { await api.deleteResource(id); await reload() } catch (err) { setError(err.message) }
   }
 
-  function toggleStatus(id) {
-    setResources((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: r.status === 'approved' ? 'pending' : 'approved' } : r))
-    )
+  async function toggleStatus(r) {
+    try {
+      await api.setResourceStatus(r.id, r.status === 'approved' ? 'pending' : 'approved')
+      await reload()
+    } catch (err) { setError(err.message) }
   }
 
-  function runAutoSearch() {
-    const id = `r${nextId++}`
-    setResources((prev) => [
-      ...prev,
-      {
-        id, title: 'AI-found: Ecosystems Explained (YouTube)', type: 'Video', subject: 'Science',
-        topic: 'Biology', subtopic: 'Ecosystems', language: 'en', source: 'api', status: 'pending',
-      },
-    ])
-    setAutoSearchMessage(t('manageRes.autoSearchDone'))
-    setTimeout(() => setAutoSearchMessage(''), 4000)
+  const searchSubjectData = curriculum.find((s) => s.id === searchSubjectId)
+  const searchTopics = searchSubjectData?.topics || []
+  const searchTopicData = searchTopics.find((t2) => t2.id === searchTopicId)
+  const searchSubtopics = searchTopicData?.subtopics || []
+
+  function handleSearchSubjectChange(value) {
+    setSearchSubjectId(value)
+    setSearchTopicId('')
+    setSearchSubtopicId('')
+  }
+
+  function handleSearchTopicChange(value) {
+    setSearchTopicId(value)
+    setSearchSubtopicId('')
+  }
+
+  async function runAutoSearch() {
+    setSearchError('')
+    setSearchResult(null)
+    if (!searchSubjectId || !searchSubtopicId) {
+      setSearchError('Select a subject and sub-topic to search for.')
+      return
+    }
+    setSearching(true)
+    try {
+      const result = await api.autoSearchResources(searchSubjectId, searchTopicId, searchSubtopicId)
+      setSearchResult(result)
+      await reload()
+    } catch (err) { setSearchError(err.message) }
+    finally { setSearching(false) }
+  }
+
+  const uploadSubjectData = curriculum.find((s) => s.id === uploadSubjectId)
+  const uploadTopics = uploadSubjectData?.topics || []
+  const uploadTopicData = uploadTopics.find((t2) => t2.id === uploadTopicId)
+  const uploadSubtopics = uploadTopicData?.subtopics || []
+
+  function handleUploadSubjectChange(value) {
+    setUploadSubjectId(value)
+    setUploadTopicId('')
+    setUploadSubtopicId('')
+  }
+
+  function handleUploadTopicChange(value) {
+    setUploadTopicId(value)
+    setUploadSubtopicId('')
+  }
+
+  async function handleUpload(e) {
+    e.preventDefault()
+    setUploadError('')
+    setUploadResult(null)
+    if (!uploadFile || !uploadSubjectId) {
+      setUploadError('Choose a PDF file and a subject.')
+      return
+    }
+    setUploading(true)
+    try {
+      const result = await api.uploadBook(uploadFile, uploadSubjectId, uploadTopicId, uploadSubtopicId, uploadTitle)
+      setUploadResult(result)
+      await reload()
+    } catch (err) { setUploadError(err.message) }
+    finally { setUploading(false) }
   }
 
   return (
@@ -109,7 +173,10 @@ export default function ManageResources() {
         </div>
         <div className="manage-res-header-actions">
           <button className="btn-secondary-outline" onClick={() => setShowUpload((v) => !v)}>
-            {t('manageRes.uploadBookPdf')}
+            {t('manageRes.uploadBookPdf') || 'Upload Book PDF'}
+          </button>
+          <button className="btn-secondary-outline" onClick={() => setShowAutoSearch((v) => !v)}>
+            {t('manageRes.runAutoSearch') || 'AI Auto-Search'}
           </button>
           <button className="btn-cta-solid" onClick={() => setShowAddResource((v) => !v)}>
             + {t('manageRes.addResource')}
@@ -117,53 +184,116 @@ export default function ManageResources() {
         </div>
       </div>
 
-      <div className="card auto-search-banner">
-        <div className="auto-search-text">
-          <strong>{t('manageRes.autoSearchTitle')}</strong> {t('manageRes.autoSearchDesc')}
-        </div>
-        <button className="btn-cta-solid" onClick={runAutoSearch}>{t('manageRes.runAutoSearch')}</button>
+      {error && <p className="form-error">{error}</p>}
+
+      <div className="card">
+        <p className="muted">
+          Both AI features are real: Upload Book PDF extracts text with PyMuPDF and condenses each
+          section with TextRank summarization; AI Auto-Search queries the YouTube Data API. Both queue
+          results into Pending Approvals for your review before students can see them.
+        </p>
       </div>
-      {autoSearchMessage && <p className="form-success auto-search-message">{autoSearchMessage}</p>}
 
       {showUpload && (
         <div className="card add-subject-panel">
-          <h4>{t('admin.uploadBook')}</h4>
+          <h4>{t('admin.uploadBook') || 'Upload Book PDF'}</h4>
           <p className="muted">
-            Upload a textbook PDF, tag it to a subject — the AI engine will later extract the chapter
-            text and auto-generate short notes + a matching YouTube link (pending your approval).
+            Upload a textbook PDF — the AI engine extracts real text (PyMuPDF) and summarizes each
+            ~15-page section into notes (TextRank), queued here for your approval.
           </p>
-          <form className="inline-form" onSubmit={handleUpload}>
+          <form className="profile-form" onSubmit={handleUpload}>
+            <label>PDF File</label>
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => setUploadFile(e.target.files[0] || null)}
+            />
+
+            <label>Book Title (optional)</label>
             <input
               type="text"
-              placeholder="Book title (e.g. O/L Science Textbook - Grade 11)"
-              value={fileName}
-              onChange={(e) => setFileName(e.target.value)}
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder="e.g. O/L Science Textbook - Grade 11"
             />
-            <select value={uploadSubject} onChange={(e) => setUploadSubject(e.target.value)}>
-              {mockCurriculum.map((s) => (
-                <option key={s.id} value={s.subject}>{s.subject}</option>
+
+            <label>{t('quiz.subjectLabel')}</label>
+            <select value={uploadSubjectId} onChange={(e) => handleUploadSubjectChange(e.target.value)}>
+              <option value="">{t('quiz.selectSubject')}</option>
+              {curriculum.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-            <button type="submit">{t('common.add')}</button>
-            <button type="button" className="btn-secondary-outline" onClick={() => setShowUpload(false)}>{t('common.cancel')}</button>
-          </form>
 
-          {books.length > 0 && (
-            <table className="data-table">
-              <thead>
-                <tr><th>Book</th><th>{t('common.subject')}</th><th>Uploaded</th><th>Chapters</th></tr>
-              </thead>
-              <tbody>
-                {books.map((b) => (
-                  <tr key={b.id}>
-                    <td>{b.title}</td>
-                    <td>{b.subject}</td>
-                    <td>{b.uploadedAt}</td>
-                    <td>{b.chapters}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <label>{t('quiz.topicLabel')} (optional)</label>
+            <select value={uploadTopicId} onChange={(e) => handleUploadTopicChange(e.target.value)} disabled={!uploadSubjectId}>
+              <option value="">{t('quiz.selectTopic')}</option>
+              {uploadTopics.map((t2) => (
+                <option key={t2.id} value={t2.id}>{t2.name}</option>
+              ))}
+            </select>
+
+            <label>{t('quiz.subtopicLabel')} (optional)</label>
+            <select value={uploadSubtopicId} onChange={(e) => setUploadSubtopicId(e.target.value)} disabled={!uploadTopicId}>
+              <option value="">{t('quiz.selectSubtopic')}</option>
+              {uploadSubtopics.map((st) => (
+                <option key={st.id} value={st.id}>{st.name}</option>
+              ))}
+            </select>
+
+            <div className="form-actions">
+              <button type="submit" disabled={uploading}>{uploading ? 'Processing PDF...' : 'Upload & Extract Notes'}</button>
+              <button type="button" className="btn-secondary-outline" onClick={() => setShowUpload(false)}>
+                {t('common.cancel')}
+              </button>
+            </div>
+            {uploadError && <p className="form-error">{uploadError}</p>}
+            {uploadResult && (
+              <p className="form-success">
+                Extracted {uploadResult.chaptersFound} section(s) from "{uploadResult.bookTitle}" — queued in Pending Approvals.
+              </p>
+            )}
+          </form>
+        </div>
+      )}
+
+      {showAutoSearch && (
+        <div className="card add-subject-panel">
+          <h4>AI Auto-Search (YouTube)</h4>
+          <p className="muted">Pick a subject and sub-topic — this searches YouTube and queues real results for approval.</p>
+          <div className="inline-form">
+            <select value={searchSubjectId} onChange={(e) => handleSearchSubjectChange(e.target.value)}>
+              <option value="">{t('quiz.selectSubject')}</option>
+              {curriculum.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+            <select value={searchTopicId} onChange={(e) => handleSearchTopicChange(e.target.value)} disabled={!searchSubjectId}>
+              <option value="">{t('quiz.selectTopic')}</option>
+              {searchTopics.map((t2) => (
+                <option key={t2.id} value={t2.id}>{t2.name}</option>
+              ))}
+            </select>
+            <select value={searchSubtopicId} onChange={(e) => setSearchSubtopicId(e.target.value)} disabled={!searchTopicId}>
+              <option value="">{t('quiz.selectSubtopic')}</option>
+              {searchSubtopics.map((st) => (
+                <option key={st.id} value={st.id}>{st.name}</option>
+              ))}
+            </select>
+            <button type="button" onClick={runAutoSearch} disabled={searching}>
+              {searching ? 'Searching...' : 'Search & Queue'}
+            </button>
+            <button type="button" className="btn-secondary-outline" onClick={() => setShowAutoSearch(false)}>
+              {t('common.cancel')}
+            </button>
+          </div>
+          {searchError && <p className="form-error">{searchError}</p>}
+          {searchResult && (
+            <p className="form-success">
+              {searchResult.added.length > 0
+                ? `Found and queued ${searchResult.added.length} video(s) for "${searchResult.query}" — check Pending Approvals.`
+                : `No results found for "${searchResult.query}".`}
+            </p>
           )}
         </div>
       )}
@@ -177,32 +307,32 @@ export default function ManageResources() {
 
             <label>{t('manageRes.type')}</label>
             <select value={form.type} onChange={(e) => handleFormChange('type', e.target.value)}>
-              <option value="Video">Video</option>
-              <option value="Notes">Notes</option>
-              <option value="Past Paper">Past Paper</option>
+              <option value="video">Video</option>
+              <option value="notes">Notes</option>
+              <option value="pastPaper">Past Paper</option>
             </select>
 
             <label>{t('quiz.subjectLabel')}</label>
-            <select value={form.subject} onChange={(e) => handleFormChange('subject', e.target.value)}>
+            <select value={form.subjectId} onChange={(e) => handleFormChange('subjectId', e.target.value)}>
               <option value="">{t('quiz.selectSubject')}</option>
-              {mockCurriculum.map((s) => (
-                <option key={s.id} value={s.subject}>{s.subject}</option>
+              {curriculum.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
 
             <label>{t('quiz.topicLabel')}</label>
-            <select value={form.topic} onChange={(e) => handleFormChange('topic', e.target.value)} disabled={!form.subject}>
+            <select value={form.topicId} onChange={(e) => handleFormChange('topicId', e.target.value)} disabled={!form.subjectId}>
               <option value="">{t('quiz.selectTopic')}</option>
               {topics.map((t2) => (
-                <option key={t2.id} value={t2.topic}>{t2.topic}</option>
+                <option key={t2.id} value={t2.id}>{t2.name}</option>
               ))}
             </select>
 
             <label>{t('quiz.subtopicLabel')}</label>
-            <select value={form.subtopic} onChange={(e) => handleFormChange('subtopic', e.target.value)} disabled={!form.topic}>
+            <select value={form.subtopicId} onChange={(e) => handleFormChange('subtopicId', e.target.value)} disabled={!form.topicId}>
               <option value="">{t('quiz.selectSubtopic')}</option>
               {subtopics.map((st) => (
-                <option key={st} value={st}>{st}</option>
+                <option key={st.id} value={st.id}>{st.name}</option>
               ))}
             </select>
 
@@ -251,28 +381,27 @@ export default function ManageResources() {
           </thead>
           <tbody>
             {visible.map((r) => {
-              const source = SOURCE_META[r.source]
+              const source = SOURCE_META[r.source] || SOURCE_META.manual
               return (
                 <tr key={r.id}>
                   <td>
                     <div className="manage-res-title">{r.title}</div>
-                    <div className="muted">{r.subtopic}</div>
+                    <div className="muted">{r.subtopicName}</div>
                   </td>
                   <td><span className={`badge ${TYPE_BADGE[r.type]}`}>{r.type}</span></td>
-                  <td>{r.subject}</td>
+                  <td>{r.subjectName}</td>
                   <td>{languageOptions.find((l) => l.code === r.language)?.label}</td>
                   <td>{t(`manageRes.${source.labelKey}`)}</td>
                   <td>
                     <span
                       className={`status-pill ${r.status === 'pending' ? 'status-pill-inactive' : ''} manage-res-status-clickable`}
-                      onClick={() => toggleStatus(r.id)}
+                      onClick={() => toggleStatus(r)}
                       title="Click to toggle approved/pending"
                     >
                       {t(`manageRes.${r.status}`)}
                     </span>
                   </td>
                   <td>
-                    <button className="btn-small">{t('common.edit')}</button>
                     <button className="btn-small btn-danger" onClick={() => removeResource(r.id)}>{t('common.delete')}</button>
                   </td>
                 </tr>
