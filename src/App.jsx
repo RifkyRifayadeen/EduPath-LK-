@@ -31,7 +31,7 @@ import AdminSettings from './pages/admin/AdminSettings'
 function PrivateRoute({ role, children }) {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
-  if (role && user.role !== role) return <Navigate to="/" replace />
+  if (role && user.role !== role) return <Navigate to={user.role === 'admin' ? '/admin' : '/'} replace />
   return children
 }
 
