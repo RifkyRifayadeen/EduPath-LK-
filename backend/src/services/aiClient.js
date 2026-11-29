@@ -19,4 +19,24 @@ async function notifyAiEngine(payload) {
   }
 }
 
-module.exports = { notifyAiEngine, AI_SERVICE_URL };
+// Full quiz analysis (scores, topics, gaps, study plan) computed by the AI engine.
+async function analyzeAttempt(payload) {
+  try {
+    const res = await fetch(`${AI_SERVICE_URL}/analyze-attempt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) {
+      console.warn('AI analysis failed:', res.status);
+      return { ok: false, error: `AI service responded ${res.status}` };
+    }
+    return { ok: true, data: await res.json() };
+  } catch (err) {
+    console.warn('AI service unreachable:', err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
+module.exports = { notifyAiEngine, analyzeAttempt, AI_SERVICE_URL };

@@ -1,8 +1,8 @@
 """
 EduPath LK - AI Recommendation Engine
-Rule-based weakness detection, priority ranking, learning path and
-study schedule generation. Reads/writes the same Firestore project as
-the Node.js API (see ../backend/serviceAccountKey.json).
+Rule-based weakness detection, priority ranking, quiz performance analysis
+(see analysis.py), learning path and study schedule generation. Reads/writes
+the same Firestore project as the Node.js API (see ../backend/serviceAccountKey.json).
 """
 import os
 import re
@@ -17,6 +17,8 @@ from flask_cors import CORS
 from sumy.parsers.plaintext import PlaintextParser
 from sumy.nlp.tokenizers import Tokenizer
 from sumy.summarizers.text_rank import TextRankSummarizer
+
+from analysis import analyze_attempt
 
 KEY_PATH = os.path.join(os.path.dirname(__file__), "..", "backend", "serviceAccountKey.json")
 
@@ -98,6 +100,45 @@ def health():
     return jsonify({"status": "ok", "service": "EduPath LK AI Engine"})
 
 
+def upsert_weakness(user_id, subject_id, topic_id, subtopic_id, accuracy, taken_at=None):
+    """
+    Saves one sub-topic's latest weakness record. Older results never replace newer
+    ones (for example when an earlier quiz is analysed again later).
+    """
+    taken_at = taken_at or datetime.utcnow().isoformat()
+
+    weaknesses_ref = db.collection("weaknesses")
+    existing = (
+        weaknesses_ref.where("userId", "==", user_id)
+        .where("subtopicId", "==", subtopic_id)
+        .limit(1)
+        .get()
+    )
+    if existing and str(existing[0].to_dict().get("lastUpdated", "")) > taken_at:
+        return existing[0].to_dict()
+
+    subtopic_doc = db.collection("subtopics").document(subtopic_id).get()
+    exam_weight = (subtopic_doc.to_dict() or {}).get("examWeight", 1.0)
+    severity = severity_for(accuracy)
+
+    payload = {
+        "userId": user_id,
+        "subjectId": subject_id,
+        "topicId": topic_id,
+        "subtopicId": subtopic_id,
+        "accuracy": accuracy,
+        "severity": severity,
+        "priorityScore": priority_score(accuracy, recency_score(0), exam_weight),
+        "recommendedHours": recommended_hours(severity),
+        "lastUpdated": taken_at,
+    }
+    if existing:
+        weaknesses_ref.document(existing[0].id).set(payload)
+    else:
+        weaknesses_ref.add(payload)
+    return payload
+
+
 @app.post("/analyze")
 def analyze():
     """
@@ -108,45 +149,42 @@ def analyze():
     """
     data = request.get_json(force=True)
     user_id = data["userId"]
-    subject_id = data["subjectId"]
-    topic_id = data["topicId"]
-    subtopic_id = data["subtopicId"]
-    accuracy = float(data["accuracy"])
-
-    subtopic_doc = db.collection("subtopics").document(subtopic_id).get()
-    exam_weight = (subtopic_doc.to_dict() or {}).get("examWeight", 1.0)
-
-    severity = severity_for(accuracy)
-    priority = priority_score(accuracy, recency_score(0), exam_weight)
-    hours = recommended_hours(severity)
-
-    weaknesses_ref = db.collection("weaknesses")
-    existing = (
-        weaknesses_ref.where("userId", "==", user_id)
-        .where("subtopicId", "==", subtopic_id)
-        .limit(1)
-        .get()
+    weakness = upsert_weakness(
+        user_id, data["subjectId"], data["topicId"], data["subtopicId"], float(data["accuracy"])
     )
-    payload = {
-        "userId": user_id,
-        "subjectId": subject_id,
-        "topicId": topic_id,
-        "subtopicId": subtopic_id,
-        "accuracy": accuracy,
-        "severity": severity,
-        "priorityScore": priority,
-        "recommendedHours": hours,
-        "lastUpdated": datetime.utcnow().isoformat(),
-    }
-    if existing:
-        weaknesses_ref.document(existing[0].id).set(payload)
-    else:
-        weaknesses_ref.add(payload)
 
     path = generate_learning_path(user_id)
     schedule = generate_study_schedule(user_id, path)
 
-    return jsonify({"weakness": payload, "learningPath": path, "studySchedule": schedule})
+    return jsonify({"weakness": weakness, "learningPath": path, "studySchedule": schedule})
+
+
+@app.post("/analyze-attempt")
+def analyze_quiz_attempt():
+    """
+    Called by the Node.js API after an adaptive quiz is submitted and scored.
+    Body: { userId, subjectId, topicId, attemptedAt, results: [...], history: [...] }
+    Analyses the answers (see analysis.py), updates the weakness record of every
+    sub-topic in the quiz, then rebuilds the learning path and study schedule once.
+    """
+    data = request.get_json(silent=True) or {}
+    try:
+        user_id = data["userId"]
+        subject_id = data["subjectId"]
+        topic_id = data["topicId"]
+        result = analyze_attempt(data["results"], data.get("history"))
+    except (KeyError, ValueError, TypeError, AttributeError) as e:
+        return jsonify({"error": f"Invalid quiz data: {e}"}), 400
+
+    for topic in result["topics"]:
+        upsert_weakness(
+            user_id, subject_id, topic_id, topic["subtopicId"], topic["accuracy"], data.get("attemptedAt")
+        )
+
+    path = generate_learning_path(user_id)
+    generate_study_schedule(user_id, path)
+
+    return jsonify({"analysis": result})
 
 
 def generate_learning_path(user_id: str):

@@ -12,6 +12,8 @@ const studyScheduleRoutes = require('./routes/studySchedule');
 const progressRoutes = require('./routes/progress');
 const adminRoutes = require('./routes/admin');
 const booksRoutes = require('./routes/books');
+const quizSessionRoutes = require('./routes/quizSessions');
+const studyRoutes = require('./routes/study');
 const { requireAuth } = require('./middleware/auth');
 
 const app = express();
@@ -23,6 +25,8 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'EduPath 
 app.use('/api/auth', authRoutes);
 app.use('/api/curriculum', requireAuth, curriculumRoutes);
 app.use('/api/quizzes', requireAuth, quizRoutes);
+app.use('/api/quiz-sessions', requireAuth, quizSessionRoutes);
+app.use('/api/study', requireAuth, studyRoutes);
 app.use('/api/weaknesses', requireAuth, weaknessRoutes);
 app.use('/api/resources', requireAuth, resourceRoutes);
 app.use('/api/learning-path', requireAuth, learningPathRoutes);

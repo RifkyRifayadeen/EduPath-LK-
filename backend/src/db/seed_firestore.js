@@ -1,5 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { db } = require('./firestore');
+const { bank } = require('./question_bank');
+const { toStoredQuestion } = require('./seed_question_bank');
 
 const curriculum = {
   Mathematics: {
@@ -30,10 +32,8 @@ const sampleQuestions = {
     { question: 'What controls the activities of a cell?', options: ['Cell wall', 'Cytoplasm', 'Nucleus', 'Vacuole'], correctAnswer: 2 },
     { question: 'Plant cells have a rigid outer layer called the:', options: ['Cell membrane', 'Cell wall', 'Nuclear membrane', 'Cytoskeleton'], correctAnswer: 1 },
   ],
-  'Anuradhapura Era': [
-    { question: 'Anuradhapura was established as the capital of Sri Lanka around which century BCE?', options: ['2nd', '4th', '6th', '10th'], correctAnswer: 2 },
-    { question: 'Which irrigation structure is most associated with the Anuradhapura era?', options: ['Parakrama Samudra', 'Tissa Wewa', 'Kala Wewa', 'Minneriya Wewa'], correctAnswer: 1 },
-  ],
+  // Checked questions from the question bank. `npm run seed:questions` adds the rest.
+  'Anuradhapura Era': bank['Anuradhapura Era'].slice(0, 2).map(toStoredQuestion),
 };
 
 async function run() {

@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "seed": "node src/db/seed_firestore.js"
+    "seed": "node src/db/seed_firestore.js",
+    "seed:questions": "node src/db/seed_question_bank.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

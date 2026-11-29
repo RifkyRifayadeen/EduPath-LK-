@@ -14,7 +14,11 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   })
 
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  if (!res.ok) {
+    const error = new Error(data.error || `Request failed (${res.status})`)
+    error.status = res.status
+    throw error
+  }
   return data
 }
 
@@ -39,8 +43,8 @@ async function uploadBook(file, subjectId, topicId, subtopicId, bookTitle) {
 
 export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
-  register: (fullName, email, password, role = 'student') =>
-    request('/auth/register', { method: 'POST', body: { fullName, email, password, role }, auth: false }),
+  register: (details) =>
+    request('/auth/register', { method: 'POST', body: { ...details, role: 'student' }, auth: false }),
   getCurriculum: () => request('/curriculum'),
   addSubject: (name, icon) => request('/curriculum/subjects', { method: 'POST', body: { name, icon } }),
   renameSubject: (id, name) => request(`/curriculum/subjects/${id}`, { method: 'PATCH', body: { name } }),
@@ -57,8 +61,17 @@ export const api = {
     request('/quizzes', { method: 'POST', body: { subjectId, topicId, subtopicId, questions: [] } }),
   updateQuizQuestions: (quizId, questions) => request(`/quizzes/${quizId}`, { method: 'PATCH', body: { questions } }),
   deleteQuiz: (quizId) => request(`/quizzes/${quizId}`, { method: 'DELETE' }),
-  submitQuizAttempt: (quizId, answers) =>
-    request(`/quizzes/${quizId}/attempts`, { method: 'POST', body: { answers } }),
+  // AI quiz: the server picks the questions, scores them and returns the analysis
+  getQuizAvailability: () => request('/quiz-sessions/availability'),
+  getQuizHistory: () => request('/quiz-sessions/history'),
+  startQuizSession: (choice) => request('/quiz-sessions', { method: 'POST', body: choice }),
+  submitQuizSession: (id, answers) => request(`/quiz-sessions/${id}/submit`, { method: 'POST', body: { answers } }),
+  analyzeQuizSession: (id) => request(`/quiz-sessions/${id}/analyze`, { method: 'POST' }),
+  getQuizResult: (id) => request(`/quiz-sessions/${id}`),
+  // AI recommended study resources and learning progress
+  getStudyRecommendations: (sessionId) => request(`/study/recommendations/${sessionId}`),
+  saveStudyProgress: (subtopicId, resourceId, action) =>
+    request('/study/progress', { method: 'PUT', body: { subtopicId, resourceId, action } }),
   getWeaknesses: () => request('/weaknesses'),
   getLearningPath: () => request('/learning-path'),
   getStudySchedule: () => request('/study-schedule'),

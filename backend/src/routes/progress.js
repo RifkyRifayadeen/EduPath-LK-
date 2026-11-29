@@ -59,7 +59,7 @@ router.get('/history', async (req, res, next) => {
     const grouped = {};
     attemptsSnap.docs.forEach((d) => {
       const a = d.data();
-      const subjectId = quizToSubject[a.quizId];
+      const subjectId = a.subjectId || quizToSubject[a.quizId]; // adaptive quizzes store subjectId
       if (!subjectId) return;
       const week = isoWeek(a.attemptedAt);
       grouped[subjectId] = grouped[subjectId] || {};

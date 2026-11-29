@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 
-const emptyQuestionForm = { question: '', option1: '', option2: '', option3: '', option4: '', answer: '' }
+const emptyQuestionForm = {
+  question: '', option1: '', option2: '', option3: '', option4: '', answer: '',
+  difficulty: 'medium', skill: 'recall', concept: '', explanation: '',
+}
+const DIFFICULTY_LABELS = { medium: 'Medium', hard: 'Hard' }
+const SKILL_LABELS = { recall: 'Recall', application: 'Problem solving', reasoning: 'Critical thinking' }
 
 export default function ManageQuizzes() {
   const { t } = useLanguage()
@@ -105,14 +110,18 @@ export default function ManageQuizzes() {
   }
 
   async function handleAddQuestion(quiz) {
-    const { question, option1, option2, option3, option4, answer } = questionForm
+    const { question, option1, option2, option3, option4, answer, difficulty, skill } = questionForm
     const options = [option1, option2, option3, option4].map((o) => o.trim()).filter(Boolean)
     const correctAnswer = options.indexOf(answer.trim())
     if (!question.trim() || options.length < 2 || correctAnswer === -1) {
       setError('Fill the question, at least 2 options, and an answer that matches one option exactly.')
       return
     }
-    const nextQuestions = [...quiz.questions, { question: question.trim(), options, correctAnswer }]
+    const added = { question: question.trim(), options, correctAnswer, difficulty, skill }
+    if (questionForm.concept.trim()) added.concept = questionForm.concept.trim()
+    if (questionForm.explanation.trim()) added.explanation = questionForm.explanation.trim()
+    setError('')
+    const nextQuestions = [...quiz.questions, added]
     try {
       await api.updateQuizQuestions(quiz.id, nextQuestions)
       setAddQuestionFor(null)
@@ -170,13 +179,18 @@ export default function ManageQuizzes() {
           </div>
           <table className="data-table">
             <thead>
-              <tr><th>Question</th><th>Options</th><th>Correct Answer</th><th>{t('common.actions')}</th></tr>
+              <tr><th>Question</th><th>Level</th><th>Options</th><th>Correct Answer</th><th>{t('common.actions')}</th></tr>
             </thead>
             <tbody>
               {q.questions.map((qq, idx) => (
                 <tr key={idx}>
-                  <td>{qq.question}</td>
-                  <td>{qq.options.join(', ')}</td>
+                  <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{qq.question}</td>
+                  <td>
+                    {DIFFICULTY_LABELS[qq.difficulty]
+                      ? <span className={`badge ${qq.difficulty === 'hard' ? 'badge-high' : 'badge-type'}`}>{DIFFICULTY_LABELS[qq.difficulty]}</span>
+                      : <span className="muted">Not set</span>}
+                  </td>
+                  <td style={{ whiteSpace: 'normal' }}>{qq.options.join(', ')}</td>
                   <td><span className="badge badge-low">{qq.options[qq.correctAnswer]}</span></td>
                   <td>
                     <button className="btn-small" onClick={() => editQuestion(q, idx)}>{t('common.edit')}</button>
@@ -185,7 +199,7 @@ export default function ManageQuizzes() {
                 </tr>
               ))}
               {q.questions.length === 0 && (
-                <tr><td colSpan={4} className="muted">No questions yet.</td></tr>
+                <tr><td colSpan={5} className="muted">No questions yet.</td></tr>
               )}
             </tbody>
           </table>
@@ -207,6 +221,24 @@ export default function ManageQuizzes() {
                 placeholder="Correct answer (must match one option exactly)"
                 value={questionForm.answer}
                 onChange={(e) => setQuestionForm((f) => ({ ...f, answer: e.target.value }))}
+              />
+              <div className="add-question-options">
+                <select aria-label="Difficulty" value={questionForm.difficulty} onChange={(e) => setQuestionForm((f) => ({ ...f, difficulty: e.target.value }))}>
+                  {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => <option key={value} value={value}>Level: {label}</option>)}
+                </select>
+                <select aria-label="Skill tested" value={questionForm.skill} onChange={(e) => setQuestionForm((f) => ({ ...f, skill: e.target.value }))}>
+                  {Object.entries(SKILL_LABELS).map(([value, label]) => <option key={value} value={value}>Tests: {label}</option>)}
+                </select>
+              </div>
+              <input
+                placeholder="Concept, e.g. Cell membrane (optional, used to find knowledge gaps)"
+                value={questionForm.concept}
+                onChange={(e) => setQuestionForm((f) => ({ ...f, concept: e.target.value }))}
+              />
+              <input
+                placeholder="Explanation shown after the quiz (optional)"
+                value={questionForm.explanation}
+                onChange={(e) => setQuestionForm((f) => ({ ...f, explanation: e.target.value }))}
               />
               <div className="inline-form" style={{ marginBottom: 0 }}>
                 <button className="btn-small" onClick={() => handleAddQuestion(q)}>{t('common.add')} Question</button>

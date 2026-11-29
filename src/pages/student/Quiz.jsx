@@ -1,229 +1,459 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
+import AnalysisDashboard from '../../components/quiz/AnalysisDashboard'
+import AnalysisLoader from '../../components/quiz/AnalysisLoader'
+import { fill, formatDate } from '../../components/quiz/format'
+import '../../components/quiz/quiz-analysis.css'
+
+const COUNTS = [5, 10, 15]
+const SETTINGS = ['adaptive', 'medium', 'mixed', 'hard']
+const MIN_LOADING_MS = 1600 // long enough to read what the AI is doing
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export default function Quiz() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const topRef = useRef(null)
+
   const [curriculum, setCurriculum] = useState([])
   const [weaknesses, setWeaknesses] = useState([])
+  const [availability, setAvailability] = useState({})
+  const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const [subjectId, setSubjectId] = useState('')
-  const [topicId, setTopicId] = useState('')
-  const [subtopicId, setSubtopicId] = useState('')
+  const [choice, setChoice] = useState({ subjectId: '', topicId: '', subtopicId: '', count: 10, difficulty: 'adaptive' })
 
-  const [availableQuiz, setAvailableQuiz] = useState(null)
-  const [checkingQuiz, setCheckingQuiz] = useState(false)
-
-  const [activeQuiz, setActiveQuiz] = useState(null)
+  const [view, setView] = useState('setup') // setup | taking | analyzing | result | pending
+  const [quiz, setQuiz] = useState(null)
   const [answers, setAnswers] = useState({})
+  const [index, setIndex] = useState(0)
+  const [warnUnanswered, setWarnUnanswered] = useState(false)
   const [result, setResult] = useState(null)
-  const [questionIndex, setQuestionIndex] = useState(0)
-  const [submitting, setSubmitting] = useState(false)
+  const [pendingId, setPendingId] = useState(null)
+
+  const refreshHistory = () => api.getQuizHistory().then(setHistory).catch(() => {})
 
   useEffect(() => {
-    Promise.all([api.getCurriculum(), api.getWeaknesses()])
-      .then(([curriculumData, weaknessData]) => {
+    Promise.all([api.getCurriculum(), api.getWeaknesses(), api.getQuizAvailability()])
+      .then(([curriculumData, weaknessData, availabilityData]) => {
         setCurriculum(curriculumData)
         setWeaknesses(weaknessData)
+        setAvailability(availabilityData)
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => setLoadError(err.status === 404 ? 'serviceMissing' : err.message))
       .finally(() => setLoading(false))
+    refreshHistory()
   }, [])
 
-  const subjectData = curriculum.find((s) => s.id === subjectId)
-  const topics = subjectData?.topics || []
-  const topicData = topics.find((t2) => t2.id === topicId)
-  const subtopics = topicData?.subtopics || []
-
   useEffect(() => {
-    if (!subtopicId) { setAvailableQuiz(null); return }
-    setCheckingQuiz(true)
-    api.getQuizzes(subtopicId)
-      .then((quizzes) => setAvailableQuiz(quizzes[0] || null))
-      .catch(() => setAvailableQuiz(null))
-      .finally(() => setCheckingQuiz(false))
-  }, [subtopicId])
+    topRef.current?.scrollIntoView({ block: 'start' })
+  }, [view])
 
-  function handleSubjectChange(value) {
-    setSubjectId(value)
-    setTopicId('')
-    setSubtopicId('')
+  const subject = curriculum.find((s) => s.id === choice.subjectId)
+  const topic = subject?.topics.find((x) => x.id === choice.topicId)
+  const scope = topic ? topic.subtopics.filter((s) => !choice.subtopicId || s.id === choice.subtopicId) : []
+  const unlimited = scope.some((s) => availability[s.id]?.unlimited)
+  const bankCount = scope.reduce((total, s) => total + (availability[s.id]?.bank || 0), 0)
+  const canStart = Boolean(topic) && (unlimited || bankCount > 0) && !busy
+
+  const update = (changes) => {
+    setError('')
+    setChoice((c) => ({ ...c, ...changes }))
   }
 
-  function handleTopicChange(value) {
-    setTopicId(value)
-    setSubtopicId('')
-  }
-
-  function pickFromRecommended(w) {
-    setSubjectId(w.subjectId)
-    setTopicId(w.topicId)
-    setSubtopicId(w.subtopicId)
-  }
-
-  function handleStart() {
-    if (availableQuiz) {
-      setActiveQuiz(availableQuiz)
+  async function startQuiz(selection) {
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api.startQuizSession({ ...selection, subtopicId: selection.subtopicId || undefined })
+      setQuiz(data)
       setAnswers({})
+      setIndex(0)
+      setWarnUnanswered(false)
       setResult(null)
-      setQuestionIndex(0)
+      setView('taking')
+    } catch (err) {
+      setError(err.message)
+      setView('setup')
+    } finally {
+      setBusy(false)
     }
   }
 
-  function handleAnswer(qIndex, optIndex) {
-    setAnswers((prev) => ({ ...prev, [qIndex]: optIndex }))
+  function showOutcome(data) {
+    if (data.pending) {
+      setPendingId(data.sessionId)
+      setView('pending')
+    } else {
+      setResult(data)
+      setView('result')
+    }
+    refreshHistory()
+    api.getWeaknesses().then(setWeaknesses).catch(() => {})
   }
 
-  async function handleNext() {
-    if (questionIndex < activeQuiz.questions.length - 1) {
-      setQuestionIndex((i) => i + 1)
+  // A 409 means the answers already reached the server (for example the reply was lost),
+  // so ask for that quiz's analysis instead.
+  async function sendAnswers(sessionId, payload) {
+    try {
+      return await api.submitQuizSession(sessionId, payload)
+    } catch (err) {
+      if (err.status === 409) return api.analyzeQuizSession(sessionId)
+      throw err
+    }
+  }
+
+  async function submit() {
+    setView('analyzing')
+    setError('')
+    const payload = Object.fromEntries(quiz.questions.map((q) => [q.id, answers[q.id] ?? null]))
+    try {
+      const [data] = await Promise.all([sendAnswers(quiz.sessionId, payload), pause(MIN_LOADING_MS)])
+      showOutcome(data)
+    } catch (err) {
+      setError(err.message)
+      setView('taking') // the answers are still here, so the student can submit again
+    }
+  }
+
+  async function analyseSaved(sessionId) {
+    setView('analyzing')
+    setError('')
+    try {
+      const [data] = await Promise.all([api.analyzeQuizSession(sessionId), pause(MIN_LOADING_MS)])
+      showOutcome(data)
+    } catch (err) {
+      setError(err.message)
+      setPendingId(sessionId)
+      setView('pending')
+    }
+  }
+
+  async function openPast(entry) {
+    if (entry.pending) {
+      analyseSaved(entry.sessionId)
       return
     }
-    setSubmitting(true)
+    setBusy(true)
+    setError('')
     try {
-      const orderedAnswers = activeQuiz.questions.map((_, i) => answers[i])
-      const res = await api.submitQuizAttempt(activeQuiz.id, orderedAnswers)
-      setResult(res)
-      api.getWeaknesses().then(setWeaknesses).catch(() => {})
+      showOutcome(await api.getQuizResult(entry.sessionId))
     } catch (err) {
       setError(err.message)
     } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
   }
 
-  function handlePrevious() {
-    setQuestionIndex((i) => Math.max(0, i - 1))
+  function startSuggested() {
+    const next = {
+      subjectId: result.subjectId,
+      topicId: result.topicId,
+      subtopicId: result.subtopicId || '',
+      count: COUNTS.find((c) => c >= result.questionCount) || 15,
+      difficulty: result.analysis.nextDifficulty.level,
+    }
+    setChoice(next)
+    startQuiz(next)
   }
 
-  function handleTryAnother() {
-    setActiveQuiz(null)
+  // "Practice questions" in the study resources: 10 questions on that sub-topic.
+  function startPractice(subtopicId, difficulty) {
+    const next = { subjectId: result.subjectId, topicId: result.topicId, subtopicId, count: 10, difficulty }
+    setChoice(next)
+    startQuiz(next)
+  }
+
+  function backToSetup() {
+    setView('setup')
+    setQuiz(null)
     setResult(null)
-    setAnswers({})
-    setQuestionIndex(0)
+    setError('')
+  }
+
+  function setAnswer(questionId, optionIndex) {
+    setWarnUnanswered(false)
+    setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }))
+  }
+
+  function goTo(next) {
+    setWarnUnanswered(false)
+    setIndex(next)
+  }
+
+  // Moves on, or submits from the last question (warning first about unanswered ones).
+  function moveOn(currentAnswers) {
+    if (index < quiz.questions.length - 1) goTo(index + 1)
+    else if (quiz.questions.some((q) => currentAnswers[q.id] === undefined)) setWarnUnanswered(true)
+    else submit()
+  }
+
+  function skip() {
+    const next = { ...answers }
+    delete next[quiz.questions[index].id]
+    setAnswers(next)
+    moveOn(next)
   }
 
   if (loading) return <div className="card">Loading...</div>
-  if (error) return <div className="card form-error">{error}</div>
-
-  if (activeQuiz && result) {
-    return (
-      <div className="card">
-        <h2>{t('quiz.results')}</h2>
-        <p className="result-score">{t('quiz.score')}: {result.score} / {result.total} ({result.accuracy}%)</p>
-        {!result.aiUpdated && (
-          <p className="muted" style={{ fontSize: 13 }}>
-            (AI engine unreachable — this attempt was saved, but weakness analysis wasn't updated.)
-          </p>
-        )}
-        <button className="btn-cta-standalone" onClick={handleTryAnother}>{t('quiz.tryAnother')}</button>
-      </div>
-    )
+  if (loadError) {
+    return <div className="card form-error">{loadError === 'serviceMissing' ? t('qa.serviceMissing') : loadError}</div>
   }
 
-  if (activeQuiz) {
-    const total = activeQuiz.questions.length
-    const q = activeQuiz.questions[questionIndex]
-    const progressPct = ((questionIndex + 1) / total) * 100
-    const isLast = questionIndex === total - 1
+  let screen
+  if (view === 'analyzing') {
+    screen = <AnalysisLoader />
+  } else if (view === 'result' && result) {
+    screen = (
+      <AnalysisDashboard
+        result={result}
+        busy={busy}
+        onStartSuggested={startSuggested}
+        onPractice={startPractice}
+        onNewQuiz={backToSetup}
+      />
+    )
+  } else if (view === 'pending') {
+    screen = (
+      <div className="card">
+        <h3>{t('qa.pendingTitle')}</h3>
+        <p>{t('qa.pendingText')}</p>
+        {error && <p className="form-error">{error}</p>}
+        <div className="qa-nav">
+          <button type="button" className="btn-secondary-outline" onClick={backToSetup}>{t('qa.back')}</button>
+          <button type="button" className="btn-cta-solid" onClick={() => analyseSaved(pendingId)}>{t('qa.retry')}</button>
+        </div>
+      </div>
+    )
+  } else if (view === 'taking' && quiz) {
+    screen = renderQuestion()
+  } else {
+    screen = renderSetup()
+  }
+
+  return <div ref={topRef}>{screen}</div>
+
+  function renderQuestion() {
+    const total = quiz.questions.length
+    const q = quiz.questions[index]
+    const isLast = index === total - 1
+    const unanswered = quiz.questions.filter((x) => answers[x.id] === undefined)
 
     return (
       <div className="card">
-        <div className="quiz-progress-header">
-          <span className="quiz-progress-title">Question {questionIndex + 1}</span>
-          <span className="muted">{t('quiz.question')} {questionIndex + 1} {t('quiz.of')} {total}</span>
+        <div className="quiz-progress-header qa-progress-head">
+          <span className="quiz-progress-title">{t('quiz.question')} {index + 1} / {total}</span>
+          <span className="muted">{fill(t('qa.quizLevel'), { level: t(`qa.difficulty.${quiz.difficultyUsed}`) })}</span>
         </div>
         <div className="quiz-progress-track">
-          <div className="quiz-progress-fill" style={{ width: `${progressPct}%` }} />
+          <div className="quiz-progress-fill" style={{ width: `${((index + 1) / total) * 100}%` }} />
+        </div>
+
+        {total < quiz.requested && <p className="qa-small">{fill(t('qa.onlyAvailable'), { n: total })}</p>}
+        {quiz.repeats > 0 && <p className="qa-small">{fill(t('qa.repeatsNote'), { n: quiz.repeats })}</p>}
+
+        <div className="qa-dots">
+          {quiz.questions.map((item, i) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`qa-dot${answers[item.id] !== undefined ? ' answered' : ''}${i === index ? ' current' : ''}`}
+              onClick={() => goTo(i)}
+              aria-label={fill(t('qa.jumpTo'), { n: i + 1 })}
+              aria-current={i === index ? 'step' : undefined}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </div>
+
+        <div className="qa-tags qa-quiz-meta">
+          <span className={`qa-tag qa-tag-${q.difficulty}`}>{t(`qa.tag.${q.difficulty}`)}</span>
+          <span className="qa-tag qa-tag-skill">{t(`qa.skill.${q.skill}`)}</span>
+          {q.isRepeat && <span className="qa-tag qa-tag-review">{t('qa.reviewBadge')}</span>}
+          <span className="muted">{q.subtopicName}</span>
         </div>
 
         <div className="quiz-question quiz-question-single">
           <p><strong>{q.question}</strong></p>
-          <div className="quiz-options">
-            {q.options.map((opt, optIndex) => (
-              <label key={opt} className="quiz-option">
+          <div className="qa-options" role="radiogroup">
+            {q.options.map((option, optionIndex) => (
+              <label key={option} className={`qa-option${answers[q.id] === optionIndex ? ' selected' : ''}`}>
                 <input
                   type="radio"
-                  name={`q-${questionIndex}`}
-                  checked={answers[questionIndex] === optIndex}
-                  onChange={() => handleAnswer(questionIndex, optIndex)}
+                  name={q.id}
+                  checked={answers[q.id] === optionIndex}
+                  onChange={() => setAnswer(q.id, optionIndex)}
                 />
-                {opt}
+                <span>{option}</span>
               </label>
             ))}
           </div>
         </div>
 
-        <div className="quiz-nav-row">
-          <button className="btn-secondary-outline" onClick={handlePrevious} disabled={questionIndex === 0}>
+        {error && <p className="form-error">{error}</p>}
+
+        <div className="qa-nav">
+          <button type="button" className="btn-secondary-outline" onClick={() => goTo(index - 1)} disabled={index === 0}>
             {t('quiz.previous')}
           </button>
-          <button
-            className="btn-cta-solid"
-            onClick={handleNext}
-            disabled={answers[questionIndex] === undefined || submitting}
-          >
-            {submitting ? '...' : isLast ? t('quiz.submit') : t('quiz.next')}
-          </button>
+          <div className="qa-nav-right">
+            <button type="button" className="btn-secondary-outline" onClick={skip}>{t('qa.skip')}</button>
+            <button
+              type="button"
+              className="btn-cta-solid"
+              onClick={() => moveOn(answers)}
+              disabled={answers[q.id] === undefined}
+            >
+              {isLast ? t('quiz.submit') : t('quiz.next')}
+            </button>
+          </div>
+        </div>
+
+        {warnUnanswered && unanswered.length > 0 && (
+          <div className="qa-warning" role="alert">
+            {fill(t('qa.unanswered'), { n: unanswered.length })}
+            <div className="qa-nav-right">
+              <button type="button" className="btn-cta-solid" onClick={submit}>{t('qa.submitAnyway')}</button>
+              <button type="button" className="btn-secondary-outline" onClick={() => goTo(quiz.questions.indexOf(unanswered[0]))}>
+                {t('qa.goToUnanswered')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="qa-leave">
+          <button type="button" className="qa-textbtn" onClick={backToSetup}>{t('qa.leave')}</button>
         </div>
       </div>
     )
   }
 
-  return (
-    <div>
-      <h2>{t('quiz.title')}</h2>
-      <p className="muted quiz-subtitle">{t('quiz.subtitle')}</p>
+  function renderSetup() {
+    const pickWeakness = (w) => {
+      update({ subjectId: w.subjectId, topicId: w.topicId, subtopicId: w.subtopicId })
+      topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    }
 
-      <div className="card">
-        <label className="quiz-select-label">{t('quiz.subjectLabel')}</label>
-        <select value={subjectId} onChange={(e) => handleSubjectChange(e.target.value)}>
-          <option value="">{t('quiz.selectSubject')}</option>
-          {curriculum.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
+    return (
+      <div>
+        <h2>{t('quiz.title')}</h2>
+        <p className="muted quiz-subtitle">{t('qa.subtitle')}</p>
 
-        <label className="quiz-select-label">{t('quiz.topicLabel')}</label>
-        <select value={topicId} onChange={(e) => handleTopicChange(e.target.value)} disabled={!subjectId}>
-          <option value="">{t('quiz.selectTopic')}</option>
-          {topics.map((t2) => (
-            <option key={t2.id} value={t2.id}>{t2.name}</option>
-          ))}
-        </select>
-
-        <label className="quiz-select-label">{t('quiz.subtopicLabel')}</label>
-        <select value={subtopicId} onChange={(e) => setSubtopicId(e.target.value)} disabled={!topicId}>
-          <option value="">{t('quiz.selectSubtopic')}</option>
-          {subtopics.map((st) => (
-            <option key={st.id} value={st.id}>{st.name}</option>
-          ))}
-        </select>
-
-        <div className="ai-hint-banner">{t('quiz.aiHint')}</div>
-
-        {subtopicId && !checkingQuiz && !availableQuiz && <p className="form-error">{t('quiz.noQuizYet')}</p>}
-
-        <button className="btn-cta-standalone" onClick={handleStart} disabled={!availableQuiz}>{t('quiz.start')}</button>
-      </div>
-
-      <h4 className="section-eyebrow">{t('quiz.aiRecommended')}</h4>
-      <div className="recommended-list">
-        {weaknesses.length === 0 && <p className="muted">No weak areas detected yet — take a quiz to get started.</p>}
-        {weaknesses.map((w) => (
-          <div className="recommended-row" key={w.id} onClick={() => pickFromRecommended(w)}>
+        <div className="card">
+          <div className="qa-fields">
             <div>
-              <div className="recommended-title">{w.subtopicName}</div>
-              <div className="muted">{w.subjectName}</div>
+              <label className="quiz-select-label" htmlFor="qa-subject">{t('quiz.subjectLabel')}</label>
+              <select id="qa-subject" value={choice.subjectId} onChange={(e) => update({ subjectId: e.target.value, topicId: '', subtopicId: '' })}>
+                <option value="">{t('quiz.selectSubject')}</option>
+                {curriculum.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
             </div>
-            <div className="recommended-right">
-              <span className={`badge badge-${w.severity.toLowerCase()}`}>{w.accuracy}% accuracy</span>
+            <div>
+              <label className="quiz-select-label" htmlFor="qa-topic">{t('quiz.topicLabel')}</label>
+              <select id="qa-topic" value={choice.topicId} onChange={(e) => update({ topicId: e.target.value, subtopicId: '' })} disabled={!subject}>
+                <option value="">{t('quiz.selectTopic')}</option>
+                {subject?.topics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="quiz-select-label" htmlFor="qa-subtopic">{t('quiz.subtopicLabel')}</label>
+              <select id="qa-subtopic" value={choice.subtopicId} onChange={(e) => update({ subtopicId: e.target.value })} disabled={!topic}>
+                <option value="">{t('qa.allSubtopics')}</option>
+                {topic?.subtopics.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="quiz-select-label" htmlFor="qa-difficulty">{t('qa.difficultyLabel')}</label>
+              <select id="qa-difficulty" value={choice.difficulty} onChange={(e) => update({ difficulty: e.target.value })}>
+                {SETTINGS.map((s) => <option key={s} value={s}>{t(`qa.difficulty.${s}`)}</option>)}
+              </select>
+            </div>
+            <div>
+              <span className="quiz-select-label">{t('qa.questionCount')}</span>
+              <div className="qa-segmented">
+                {COUNTS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`qa-segment${choice.count === c ? ' active' : ''}`}
+                    aria-pressed={choice.count === c}
+                    onClick={() => update({ count: c })}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        ))}
+
+          <div className="ai-hint-banner">{t('quiz.aiHint')}</div>
+
+          {topic && (
+            <p className="qa-small qa-hint">
+              {unlimited ? t('qa.hintUnlimited') : bankCount > 0 ? fill(t('qa.hintBank'), { n: bankCount }) : t('qa.hintNone')}
+            </p>
+          )}
+          {error && <p className="form-error">{error}</p>}
+
+          <button type="button" className="btn-cta-standalone" onClick={() => startQuiz(choice)} disabled={!canStart}>
+            {busy ? t('qa.preparing') : t('quiz.start')}
+          </button>
+        </div>
+
+        <h4 className="section-eyebrow">{t('quiz.aiRecommended')}</h4>
+        <div className="recommended-list">
+          {weaknesses.length === 0 && <p className="muted">{t('qa.noWeak')}</p>}
+          {weaknesses.map((w) => (
+            <div
+              className="recommended-row"
+              key={w.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => pickWeakness(w)}
+              onKeyDown={(e) => e.key === 'Enter' && pickWeakness(w)}
+            >
+              <div>
+                <div className="recommended-title">{w.subtopicName}</div>
+                <div className="muted">{w.subjectName}</div>
+              </div>
+              <div className="recommended-right">
+                <span className={`badge badge-${w.severity.toLowerCase()}`}>
+                  {fill(t('qa.accuracyBadge'), { n: Math.round(w.accuracy) })}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="qa-history">
+          <h4 className="section-eyebrow">{t('qa.historyTitle')}</h4>
+          <div className="recommended-list">
+            {history.length === 0 && <p className="muted">{t('qa.historyEmpty')}</p>}
+            {history.slice(0, 8).map((entry) => (
+              <div className="recommended-row" key={entry.sessionId}>
+                <div>
+                  <div className="recommended-title">{entry.subjectName} › {entry.topicName}</div>
+                  <div className="qa-small">
+                    {formatDate(entry.attemptedAt, lang)} · {entry.subtopicNames.join(', ')}
+                  </div>
+                </div>
+                <div className="recommended-right">
+                  {entry.pending
+                    ? <span className="qa-tag qa-tag-review">{t('qa.pendingBadge')}</span>
+                    : <span className="qa-history-score">{entry.overall}%</span>}
+                  <button type="button" className="btn-secondary-outline" onClick={() => openPast(entry)} disabled={busy}>
+                    {entry.pending ? t('qa.analyseNow') : t('qa.viewAnalysis')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
 }

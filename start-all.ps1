@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 
-Write-Host "Starting EduPath LK — backend, AI engine, and frontend..." -ForegroundColor Cyan
+Write-Host "Starting EduPath LK - backend, AI engine, and frontend..." -ForegroundColor Cyan
 
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\backend'; npm start"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\ai-engine'; python app.py"

@@ -1,5 +1,6 @@
 // Trilingual UI strings: English, Sinhala, Tamil.
 // Sinhala/Tamil strings are placeholder translations — have a native speaker review before production.
+import { analysisStrings } from './analysisStrings'
 
 export const translations = {
   en: {
@@ -452,6 +453,8 @@ export const translations = {
     },
   },
 }
+
+for (const code of Object.keys(analysisStrings)) translations[code].qa = analysisStrings[code]
 
 export const languageOptions = [
   { code: 'en', label: 'English' },

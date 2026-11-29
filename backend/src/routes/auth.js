@@ -8,6 +8,11 @@ const { JWT_SECRET } = require('../middleware/auth');
 const router = express.Router();
 const users = db.collection('users');
 
+// The profile fields the app receives after sign-up and log-in. Never includes passwordHash.
+function publicUser(id, { fullName, email, role, language, grade, school }) {
+  return { id, fullName, email, role, language: language || 'en', grade: grade || null, school: school || null };
+}
+
 router.post('/register', async (req, res, next) => {
   try {
     const { fullName, email, password, role, language, grade, school } = req.body;
@@ -22,15 +27,15 @@ router.post('/register', async (req, res, next) => {
     if (!existing.empty) return res.status(409).json({ error: 'Email already registered' });
 
     const userId = crypto.randomUUID();
-    const passwordHash = bcrypt.hashSync(password, 10);
-    await users.doc(userId).set({
-      fullName, email, passwordHash, role,
+    const newUser = {
+      fullName, email, passwordHash: bcrypt.hashSync(password, 10), role,
       language: language || 'en', grade: grade || null, school: school || null,
       createdAt: new Date().toISOString(),
-    });
+    };
+    await users.doc(userId).set(newUser);
 
     const token = jwt.sign({ id: userId, role, email }, JWT_SECRET, { expiresIn: '7d' });
-    res.status(201).json({ token, user: { id: userId, fullName, email, role } });
+    res.status(201).json({ token, user: publicUser(userId, newUser) });
   } catch (err) { next(err); }
 });
 
@@ -47,10 +52,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const token = jwt.sign({ id: doc.id, role: user.role, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
-    res.json({
-      token,
-      user: { id: doc.id, fullName: user.fullName, email: user.email, role: user.role, language: user.language },
-    });
+    res.json({ token, user: publicUser(doc.id, user) });
   } catch (err) { next(err); }
 });
 
