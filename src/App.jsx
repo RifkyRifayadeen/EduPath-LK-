@@ -21,6 +21,7 @@ import AdminLayout from './layouts/AdminLayout'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import ManageSubjects from './pages/admin/ManageSubjects'
 import ManageQuizzes from './pages/admin/ManageQuizzes'
+import AiQuestions from './pages/admin/AiQuestions'
 import ManageResources from './pages/admin/ManageResources'
 import PendingApprovals from './pages/admin/PendingApprovals'
 import StudentPerformance from './pages/admin/StudentPerformance'
@@ -72,6 +73,7 @@ function AppRoutes() {
         <Route index element={<AdminDashboard />} />
         <Route path="subjects" element={<ManageSubjects />} />
         <Route path="quizzes" element={<ManageQuizzes />} />
+        <Route path="ai-questions" element={<AiQuestions />} />
         <Route path="resources" element={<ManageResources />} />
         <Route path="pending" element={<PendingApprovals />} />
         <Route path="students" element={<StudentPerformance />} />

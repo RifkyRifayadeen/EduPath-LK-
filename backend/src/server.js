@@ -14,10 +14,13 @@ const adminRoutes = require('./routes/admin');
 const booksRoutes = require('./routes/books');
 const quizSessionRoutes = require('./routes/quizSessions');
 const studyRoutes = require('./routes/study');
+const aiQuestionRoutes = require('./routes/aiQuestions');
 const { requireAuth } = require('./middleware/auth');
 
 const app = express();
 app.use(cors());
+// Pasted AI answers can be longer than the usual 100 KB request limit.
+app.use('/api/admin/ai-questions', express.json({ limit: '1mb' }));
 app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'EduPath LK API' }));
@@ -34,6 +37,7 @@ app.use('/api/study-schedule', requireAuth, studyScheduleRoutes);
 app.use('/api/progress', requireAuth, progressRoutes);
 app.use('/api/admin', requireAuth, adminRoutes);
 app.use('/api/admin/books', requireAuth, booksRoutes);
+app.use('/api/admin/ai-questions', requireAuth, aiQuestionRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);

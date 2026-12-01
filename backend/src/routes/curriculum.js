@@ -23,6 +23,7 @@ router.get('/', async (req, res, next) => {
         id: sDoc.id,
         name: subject.name,
         icon: subject.icon,
+        grade: subject.grade || null,
         topics: topicDocs
           .filter((t) => t.subjectId === sDoc.id)
           .map((topic) => ({
@@ -39,21 +40,32 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// O/L students are in Grade 10 or 11. A subject may be left without a grade.
+const validGrade = (grade) => grade === null || ['Grade 10', 'Grade 11'].includes(grade);
+const GRADE_ERROR = 'grade must be "Grade 10", "Grade 11" or empty';
+
 router.post('/subjects', requireAdmin, async (req, res, next) => {
   try {
-    const { name, icon } = req.body;
+    const { name, icon, grade = null } = req.body;
     if (!name) return res.status(400).json({ error: 'name is required' });
-    const ref = await subjects.add({ name, icon: icon || 'book' });
-    res.status(201).json({ id: ref.id, name, icon });
+    if (!validGrade(grade)) return res.status(400).json({ error: GRADE_ERROR });
+    const ref = await subjects.add({ name, icon: icon || 'book', grade });
+    res.status(201).json({ id: ref.id, name, icon, grade });
   } catch (err) { next(err); }
 });
 
+// Rename a subject, set its grade, or both.
 router.patch('/subjects/:id', requireAdmin, async (req, res, next) => {
   try {
-    const { name } = req.body;
-    if (!name) return res.status(400).json({ error: 'name is required' });
-    await subjects.doc(req.params.id).update({ name });
-    res.json({ id: req.params.id, name });
+    const { name, grade } = req.body;
+    if (name === undefined && grade === undefined) return res.status(400).json({ error: 'name or grade is required' });
+    if (name !== undefined && !name) return res.status(400).json({ error: 'name is required' });
+    if (grade !== undefined && !validGrade(grade)) return res.status(400).json({ error: GRADE_ERROR });
+    const changes = {};
+    if (name !== undefined) changes.name = name;
+    if (grade !== undefined) changes.grade = grade;
+    await subjects.doc(req.params.id).update(changes);
+    res.json({ id: req.params.id, ...changes });
   } catch (err) { next(err); }
 });
 

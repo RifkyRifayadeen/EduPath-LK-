@@ -294,6 +294,44 @@ def extract_notes():
     return jsonify({"bookTitle": book_title, "chaptersFound": len(chapters), "resources": created})
 
 
+# A Firestore document holds at most 1 MB; this keeps Sinhala/Tamil text (3 bytes a letter) within it.
+MAX_SYLLABUS_CHARS = 200_000
+
+
+def syllabus_text(pdf_bytes: bytes):
+    """The full text of a PDF (not a summary), with extra spaces and blank lines removed."""
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        pages = doc.page_count
+        raw = "\n\n".join(doc[p].get_text() for p in range(pages))
+    text = re.sub(r"[ \t]+", " ", raw)
+    return re.sub(r"\n\s*\n+", "\n\n", text).strip(), pages
+
+
+@app.post("/extract-text")
+def extract_text():
+    """
+    Reads a syllabus PDF so the admin's AI-drafted questions can be based on it.
+    Nothing is saved here: the Node API stores the returned text.
+    """
+    if "file" not in request.files:
+        return jsonify({"error": "No file uploaded"}), 400
+    file = request.files["file"]
+    if not file.filename.lower().endswith(".pdf"):
+        return jsonify({"error": "Only PDF files are supported"}), 400
+    try:
+        text, pages = syllabus_text(file.read())
+    except Exception as e:
+        return jsonify({"error": f"Failed to read the PDF: {e}"}), 422
+    if len(text) < 100:
+        return jsonify({"error": "No readable text was found in this PDF. It may be a scanned copy."}), 422
+    return jsonify({
+        "text": text[:MAX_SYLLABUS_CHARS],
+        "pages": pages,
+        "chars": len(text),
+        "truncated": len(text) > MAX_SYLLABUS_CHARS,
+    })
+
+
 @app.get("/learning-path/<user_id>")
 def get_learning_path(user_id):
     snap = db.collection("learningPaths").where("userId", "==", user_id).limit(1).get()

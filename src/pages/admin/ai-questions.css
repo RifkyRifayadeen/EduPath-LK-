@@ -1,0 +1,57 @@
+/* Admin: AI Search Questions. Buttons use the app's .card button styles. */
+.aq-select-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+.aq-label {
+  display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.aq-label select { display: block; margin-top: 0.35rem; font-weight: 400; letter-spacing: normal; text-transform: none; }
+.aq-textarea {
+  display: block; width: 100%; margin-top: 0.5rem; padding: 0.65rem 0.8rem; border: 1px solid var(--border);
+  border-radius: 8px; font: inherit; font-size: 0.9rem; line-height: 1.5; resize: vertical;
+}
+.aq-prompt-text { background: var(--bg); font-family: Consolas, 'Courier New', monospace; font-size: 0.78rem; }
+.aq-small { margin: 0.35rem 0 0; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; }
+.aq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
+.card .aq-actions button, .card .aq-actions a { margin: 0; }
+.aq-actions a { text-decoration: none; }
+.aq-section { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
+.aq-steps { margin: 0.6rem 0 0; padding-left: 1.25rem; font-size: 0.9rem; line-height: 1.75; }
+.aq-pdf-preview {
+  max-height: 180px; overflow: auto; margin: 0.5rem 0 0; padding: 0.65rem 0.8rem; border-radius: 6px;
+  background: var(--bg); font-size: 0.8rem; line-height: 1.5; white-space: pre-wrap;
+}
+.aq-note { margin: 0.5rem 0 0; padding: 0.45rem 0.7rem; border-radius: 6px; font-size: 0.82rem; line-height: 1.45; overflow-wrap: anywhere; }
+.aq-ok { background: #ecfdf5; color: #047857; }
+.aq-warn { background: #fffbeb; color: #92400e; }
+.aq-bad { background: #fef2f2; color: #b91c1c; }
+
+.aq-drafts { list-style: none; margin: 0; padding: 0; }
+.aq-draft { margin-top: 0.9rem; padding: 1rem; border: 1px solid var(--border); border-radius: 10px; }
+.aq-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.aq-question { margin: 0.6rem 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.aq-options { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.aq-options li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 0.75rem; margin-top: 0.35rem;
+  padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 6px; font-size: 0.88rem; overflow-wrap: anywhere;
+}
+.aq-options li.right { border-color: #6ee7b7; background: #ecfdf5; }
+.aq-options em { color: #047857; font-size: 0.74rem; font-style: normal; font-weight: 700; }
+
+.aq-editor label { display: block; margin-top: 0.6rem; font-size: 0.8rem; font-weight: 600; }
+.aq-editor input[type='text'], .aq-editor textarea, .aq-editor select {
+  display: block; width: 100%; margin-top: 0.25rem; padding: 0.5rem 0.65rem; border: 1px solid var(--border);
+  border-radius: 6px; font: inherit; font-size: 0.88rem; font-weight: 400;
+}
+.aq-editor fieldset { margin: 0.7rem 0 0; padding: 0; border: none; }
+.aq-editor legend { padding: 0; font-size: 0.8rem; font-weight: 600; }
+.aq-option-edit { display: flex; align-items: center; gap: 0.55rem; margin-top: 0.35rem; }
+.aq-option-edit input[type='radio'] { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: #047857; }
+.aq-editor .aq-option-edit input[type='text'] { margin-top: 0; }
+.aq-editor-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+
+@media (max-width: 1000px) {
+  .aq-select-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .aq-select-grid, .aq-editor-row { grid-template-columns: 1fr; }
+}

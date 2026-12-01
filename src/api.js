@@ -22,6 +22,21 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   return data
 }
 
+// Adds the text of a syllabus PDF to a topic (used for AI-drafted questions)
+async function uploadSyllabusPdf(subtopicId, file) {
+  const token = localStorage.getItem('edupath_token')
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch(`${API_BASE}/admin/ai-questions/topics/${subtopicId}/pdf`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`)
+  return data
+}
+
 async function uploadBook(file, subjectId, topicId, subtopicId, bookTitle) {
   const token = localStorage.getItem('edupath_token')
   const form = new FormData()
@@ -46,7 +61,9 @@ export const api = {
   register: (details) =>
     request('/auth/register', { method: 'POST', body: { ...details, role: 'student' }, auth: false }),
   getCurriculum: () => request('/curriculum'),
-  addSubject: (name, icon) => request('/curriculum/subjects', { method: 'POST', body: { name, icon } }),
+  addSubject: (name, icon, grade) =>
+    request('/curriculum/subjects', { method: 'POST', body: { name, icon, grade: grade || null } }),
+  setSubjectGrade: (id, grade) => request(`/curriculum/subjects/${id}`, { method: 'PATCH', body: { grade: grade || null } }),
   renameSubject: (id, name) => request(`/curriculum/subjects/${id}`, { method: 'PATCH', body: { name } }),
   deleteSubject: (id) => request(`/curriculum/subjects/${id}`, { method: 'DELETE' }),
   addTopic: (subjectId, name) => request('/curriculum/topics', { method: 'POST', body: { subjectId, name } }),
@@ -97,4 +114,18 @@ export const api = {
   autoSearchResources: (subjectId, topicId, subtopicId) =>
     request('/admin/resources/auto-search', { method: 'POST', body: { subjectId, topicId, subtopicId } }),
   uploadBook,
+  // Admin: AI-drafted quiz questions with review (backend/src/routes/aiQuestions.js)
+  getAiQuestionStatus: () => request('/admin/ai-questions/status'),
+  getAiTopic: (subtopicId) => request(`/admin/ai-questions/topics/${subtopicId}`),
+  saveSyllabusContent: (subtopicId, learningPoints) =>
+    request(`/admin/ai-questions/topics/${subtopicId}/content`, { method: 'PUT', body: { learningPoints } }),
+  uploadSyllabusPdf,
+  removeSyllabusPdf: (subtopicId) => request(`/admin/ai-questions/topics/${subtopicId}/pdf`, { method: 'DELETE' }),
+  buildAiPrompt: (subtopicId, choice) =>
+    request(`/admin/ai-questions/topics/${subtopicId}/prompt`, { method: 'POST', body: choice }),
+  importAiReply: (subtopicId, grade, reply) =>
+    request(`/admin/ai-questions/topics/${subtopicId}/import`, { method: 'POST', body: { grade, reply } }),
+  updateAiDraft: (id, draft) => request(`/admin/ai-questions/drafts/${id}`, { method: 'PATCH', body: draft }),
+  approveAiDraft: (id) => request(`/admin/ai-questions/drafts/${id}/approve`, { method: 'POST' }),
+  rejectAiDraft: (id) => request(`/admin/ai-questions/drafts/${id}/reject`, { method: 'POST' }),
 }

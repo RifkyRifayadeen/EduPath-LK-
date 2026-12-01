@@ -623,6 +623,9 @@ select {
 
 .subtopic-add-form { margin: 0.5rem 0 0.5rem 1.75rem; }
 .add-topic-btn { color: #0f766e; border-color: #99e6d5; margin-top: 0.25rem; }
+.grade-select { width: auto; padding: 0.3rem 0.4rem; font-size: 0.78rem; }
+.header-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
+.header-actions a { text-decoration: none; font-size: 0.85rem; }
 
 /* Manage Quizzes: add-question inline form */
 .add-question-form {

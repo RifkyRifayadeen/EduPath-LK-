@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 
+const GRADE_OPTIONS = [['', 'Grade not set'], ['Grade 10', 'Grade 10'], ['Grade 11', 'Grade 11']]
+
 export default function ManageSubjects() {
   const { t } = useLanguage()
   const [curriculum, setCurriculum] = useState([])
@@ -12,6 +14,7 @@ export default function ManageSubjects() {
 
   const [showAddSubject, setShowAddSubject] = useState(false)
   const [newSubjectName, setNewSubjectName] = useState('')
+  const [newSubjectGrade, setNewSubjectGrade] = useState('')
 
   const [addTopicFor, setAddTopicFor] = useState(null)
   const [newTopicName, setNewTopicName] = useState('')
@@ -48,8 +51,9 @@ export default function ManageSubjects() {
     e.preventDefault()
     if (!newSubjectName.trim()) return
     try {
-      await api.addSubject(newSubjectName.trim())
+      await api.addSubject(newSubjectName.trim(), undefined, newSubjectGrade)
       setNewSubjectName('')
+      setNewSubjectGrade('')
       setShowAddSubject(false)
       await reload()
     } catch (err) { setError(err.message) }
@@ -64,6 +68,11 @@ export default function ManageSubjects() {
     const name = window.prompt('Rename subject', current)
     if (!name || !name.trim()) return
     try { await api.renameSubject(id, name.trim()); await reload() } catch (err) { setError(err.message) }
+  }
+
+  async function changeGrade(id, grade) {
+    setError('')
+    try { await api.setSubjectGrade(id, grade); await reload() } catch (err) { setError(err.message) }
   }
 
   async function handleAddTopic(subjectId) {
@@ -132,6 +141,9 @@ export default function ManageSubjects() {
               placeholder="e.g. Commerce"
               autoFocus
             />
+            <select aria-label="Grade" value={newSubjectGrade} onChange={(e) => setNewSubjectGrade(e.target.value)}>
+              {GRADE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
             <button type="submit">{t('common.add')}</button>
             <button type="button" className="btn-secondary-outline" onClick={() => setShowAddSubject(false)}>
               {t('common.cancel')}
@@ -164,6 +176,14 @@ export default function ManageSubjects() {
                 </button>
                 <span className="subject-name" onClick={() => toggleExpand(s.id)}>{s.name}</span>
                 <div className="subject-row-right">
+                  <select
+                    className="grade-select"
+                    aria-label={`Grade for ${s.name}`}
+                    value={s.grade || ''}
+                    onChange={(e) => changeGrade(s.id, e.target.value)}
+                  >
+                    {GRADE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
                   <span className="muted">{s.topics.length} topics</span>
                   <button className="btn-small" onClick={() => renameSubject(s.id, s.name)}>{t('common.edit')}</button>
                   <button className="btn-small btn-danger" onClick={() => removeSubject(s.id)}>{t('common.delete')}</button>

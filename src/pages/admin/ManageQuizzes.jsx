@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 
@@ -23,6 +24,7 @@ export default function ManageQuizzes() {
   const [addQuizError, setAddQuizError] = useState('')
 
   const [addQuestionFor, setAddQuestionFor] = useState(null)
+  const [aiEnabled, setAiEnabled] = useState(false)
   const [questionForm, setQuestionForm] = useState(emptyQuestionForm)
 
   function reload() {
@@ -32,6 +34,10 @@ export default function ManageQuizzes() {
   }
 
   useEffect(() => { reload().finally(() => setLoading(false)) }, [])
+  useEffect(() => {
+    // If the backend is older than this page (404), still show the button: that page explains what to do.
+    api.getAiQuestionStatus().then((s) => setAiEnabled(s.enabled)).catch((err) => setAiEnabled(err.status === 404))
+  }, [])
 
   if (loading) return <div className="card">Loading...</div>
 
@@ -134,7 +140,10 @@ export default function ManageQuizzes() {
     <div>
       <div className="row-between">
         <h2>{t('admin.manageQuizzes')}</h2>
-        <button className="btn-cta-solid" onClick={() => setShowAddQuiz((v) => !v)}>+ Add New Quiz</button>
+        <div className="header-actions">
+          {aiEnabled && <Link className="btn-secondary-outline" to="/admin/ai-questions">AI Search Questions</Link>}
+          <button className="btn-cta-solid" onClick={() => setShowAddQuiz((v) => !v)}>+ Add New Quiz</button>
+        </div>
       </div>
 
       {error && <p className="form-error">{error}</p>}
