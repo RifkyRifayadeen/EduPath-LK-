@@ -17,6 +17,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   if (!res.ok) {
     const error = new Error(data.error || `Request failed (${res.status})`)
     error.status = res.status
+    error.code = data.code
     throw error
   }
   return data
@@ -77,6 +78,9 @@ export const api = {
   createQuiz: (subjectId, topicId, subtopicId) =>
     request('/quizzes', { method: 'POST', body: { subjectId, topicId, subtopicId, questions: [] } }),
   updateQuizQuestions: (quizId, questions) => request(`/quizzes/${quizId}`, { method: 'PATCH', body: { questions } }),
+  getQuizTranslations: () => request('/quizzes/translations'),
+  saveQuizTranslations: (quizId, index, question, translations) =>
+    request(`/quizzes/${quizId}/translations`, { method: 'PUT', body: { index, question, translations } }),
   deleteQuiz: (quizId) => request(`/quizzes/${quizId}`, { method: 'DELETE' }),
   // AI quiz: the server picks the questions, scores them and returns the analysis
   getQuizAvailability: () => request('/quiz-sessions/availability'),

@@ -4,6 +4,8 @@ import RadialProgress from './RadialProgress'
 import AnalysisTimeline from './AnalysisTimeline'
 import StudyResources from './StudyResources'
 import { fill, colorFor, formatDate, TONE_COLORS } from './format'
+import { conceptNamer, localizeQuestion } from './localize'
+import { nameIn } from '../../i18n/curriculumNames'
 
 // Existing badge colours: green = strong, amber = needs improvement, red = weak.
 const LEVEL_BADGE = { strong: 'badge-low', improve: 'badge-medium', weak: 'badge-high' }
@@ -97,13 +99,13 @@ function ScoreRings({ analysis }) {
 }
 
 function TopicPerformance({ topics }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   return (
     <Panel title={t('qa.topicsTitle')}>
       {topics.map((topic) => (
         <div className="qa-topic" key={topic.subtopicId}>
           <div className="qa-between">
-            <strong>{topic.name}</strong>
+            <strong>{nameIn(topic.name, lang)}</strong>
             <span className={`badge ${LEVEL_BADGE[topic.level]}`}>{t(`qa.level.${topic.level}`)}</span>
           </div>
           <Bar value={topic.accuracy} />
@@ -169,15 +171,15 @@ function ThinkingSkills({ skills }) {
   )
 }
 
-function Gaps({ gaps }) {
-  const { t } = useLanguage()
+function Gaps({ gaps, conceptName }) {
+  const { t, lang } = useLanguage()
   return (
     <Panel title={t('qa.gapsTitle')}>
       {gaps.length === 0 && <p className="muted">{t('qa.noGaps')}</p>}
       <ul className="qa-list">
         {gaps.map((gap) => (
           <li key={`${gap.subtopicName}-${gap.concept}`} className="qa-between">
-            <span><strong>{gap.concept}</strong><br /><span className="qa-small">{gap.subtopicName}</span></span>
+            <span><strong>{conceptName(gap.concept)}</strong><br /><span className="qa-small">{nameIn(gap.subtopicName, lang)}</span></span>
             <span className="qa-tags">
               <span className="qa-tag qa-tag-review">{fill(t('qa.gapMissed'), { n: gap.missed })}</span>
               {gap.hardMissed > 0 && <span className="qa-tag qa-tag-hard">{fill(t('qa.gapHard'), { n: gap.hardMissed })}</span>}
@@ -190,9 +192,9 @@ function Gaps({ gaps }) {
 }
 
 function ImprovementAreas({ areas }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const sentence = (a) => fill(t(`qa.area.${a.kind}`), {
-    name: a.name, m: a.medium, h: a.hard, n: a.accuracy ?? a.rate ?? a.count,
+    name: a.name && nameIn(a.name, lang), m: a.medium, h: a.hard, n: a.accuracy ?? a.rate ?? a.count,
   })
   return (
     <Panel title={t('qa.areasTitle')}>
@@ -205,7 +207,7 @@ function ImprovementAreas({ areas }) {
 }
 
 function TopicGroups({ topics }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   return (
     <div className="qa-grid qa-grid-3">
       {[['strong', 'strongTitle'], ['improve', 'improveTitle'], ['weak', 'weakTitle']].map(([level, title]) => {
@@ -215,7 +217,7 @@ function TopicGroups({ topics }) {
             {list.length === 0 && <p className="muted">{t('qa.none')}</p>}
             <ul className="qa-list">
               {list.map((x) => (
-                <li key={x.subtopicId} className="qa-between"><span>{x.name}</span><strong>{x.accuracy}%</strong></li>
+                <li key={x.subtopicId} className="qa-between"><span>{nameIn(x.name, lang)}</span><strong>{x.accuracy}%</strong></li>
               ))}
             </ul>
           </Panel>
@@ -226,7 +228,7 @@ function TopicGroups({ topics }) {
 }
 
 function AnswerReview({ review }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [open, setOpen] = useState(false)
   return (
     <Panel title={t('qa.reviewTitle')}>
@@ -235,30 +237,35 @@ function AnswerReview({ review }) {
       </button>
       {open && (
         <ol className="qa-review">
-          {review.map((q, i) => (
-            <li key={q.id} className="qa-review-item">
-              <div className="qa-tags">
-                <span className={`qa-tag qa-tag-${q.difficulty}`}>{t(`qa.tag.${q.difficulty}`)}</span>
-                <span className="qa-tag qa-tag-skill">{q.concept}</span>
-                {q.selected === null && <span className="qa-tag qa-tag-review">{t('qa.notAnswered')}</span>}
-              </div>
-              <p className="qa-review-question"><strong>{i + 1}. {q.question}</strong></p>
-              <ul className="qa-review-options">
-                {q.options.map((option, optionIndex) => {
-                  const isRight = optionIndex === q.correctAnswer
-                  const isMine = optionIndex === q.selected
-                  const flags = [isMine && t('qa.yourAnswer'), isRight && t('qa.correctAnswer')].filter(Boolean)
-                  return (
-                    <li key={option} className={isRight ? 'right' : isMine ? 'wrong' : ''}>
-                      <span>{option}</span>
-                      {flags.length > 0 && <span className="qa-review-flag">{flags.join(' · ')}</span>}
-                    </li>
-                  )
-                })}
-              </ul>
-              {q.explanation && <p className="qa-small"><strong>{t('qa.why')}: </strong>{q.explanation}</p>}
-            </li>
-          ))}
+          {review.map((q, i) => {
+            const text = localizeQuestion(q, lang)
+            return (
+              <li key={q.id} className="qa-review-item">
+                <div className="qa-tags">
+                  <span className={`qa-tag qa-tag-${q.difficulty}`}>{t(`qa.tag.${q.difficulty}`)}</span>
+                  <span className="qa-tag qa-tag-skill">{text.concept}</span>
+                  {q.selected === null && <span className="qa-tag qa-tag-review">{t('qa.notAnswered')}</span>}
+                </div>
+                {text.missing && <p className="qa-missing" role="note">{t('qa.noTranslation')}</p>}
+                <p className="qa-review-question" lang={text.lang}><strong>{i + 1}. {text.question}</strong></p>
+                <ul className="qa-review-options">
+                  {text.options.map((option, optionIndex) => {
+                    const isRight = optionIndex === q.correctAnswer
+                    const isMine = optionIndex === q.selected
+                    const flags = [isMine && t('qa.yourAnswer'), isRight && t('qa.correctAnswer')].filter(Boolean)
+                    return (
+                      <li key={optionIndex} className={isRight ? 'right' : isMine ? 'wrong' : ''}>
+                        <span lang={text.lang}>{option}</span>
+                        {flags.length > 0 && <span className="qa-review-flag">{flags.join(' · ')}</span>}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {text.explanationMissing && <p className="qa-missing" role="note">{t('qa.noExplanation')}</p>}
+                {text.explanation && <p className="qa-small"><strong>{t('qa.why')}: </strong>{text.explanation}</p>}
+              </li>
+            )
+          })}
         </ol>
       )}
     </Panel>
@@ -270,6 +277,8 @@ export default function AnalysisDashboard({ result, onStartSuggested, onPractice
   const { t, lang } = useLanguage()
   const { analysis } = result
   const next = analysis.nextDifficulty
+  const name = (english) => nameIn(english, lang)
+  const conceptName = conceptNamer(result.review, lang)
 
   return (
     <div className="qa-dash">
@@ -277,7 +286,7 @@ export default function AnalysisDashboard({ result, onStartSuggested, onPractice
         <div>
           <h2>{t('qa.dashTitle')}</h2>
           <p className="muted">
-            {result.subjectName} › {result.topicName} › {result.subtopicNames.join(', ')}
+            {name(result.subjectName)} › {name(result.topicName)} › {result.subtopicNames.map(name).join(', ')}
           </p>
           <p className="qa-small">
             {fill(t('qa.takenOn'), { date: formatDate(result.attemptedAt, lang) })} ·{' '}
@@ -299,14 +308,14 @@ export default function AnalysisDashboard({ result, onStartSuggested, onPractice
         <ImprovementAreas areas={analysis.improvementAreas} />
       </div>
       <div className="qa-grid">
-        <Gaps gaps={analysis.gaps} />
+        <Gaps gaps={analysis.gaps} conceptName={conceptName} />
         <Panel title={t('qa.timelineTitle')}>
-          <AnalysisTimeline analysis={analysis} />
+          <AnalysisTimeline analysis={analysis} conceptName={conceptName} />
         </Panel>
       </div>
 
       <TopicGroups topics={analysis.topics} />
-      <StudyResources key={result.sessionId} sessionId={result.sessionId} onPractice={onPractice} busy={busy} />
+      <StudyResources key={result.sessionId} sessionId={result.sessionId} onPractice={onPractice} busy={busy} conceptName={conceptName} />
 
       <Panel title={t('qa.nextTitle')} className="qa-next">
         <p className="qa-next-level">{t(`qa.difficulty.${next.level}`)}</p>

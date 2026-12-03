@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
+import TranslationFields, { TRANSLATION_LANGUAGES, translationForm } from '../../components/admin/TranslationFields'
 import { useLanguage } from '../../LanguageContext'
 
 const emptyQuestionForm = {
@@ -10,10 +11,62 @@ const emptyQuestionForm = {
 const DIFFICULTY_LABELS = { medium: 'Medium', hard: 'Hard' }
 const SKILL_LABELS = { recall: 'Recall', application: 'Problem solving', reasoning: 'Critical thinking' }
 
+// Which of Sinhala and Tamil students can see for a question.
+function TranslationStatus({ question, translations }) {
+  const missing = TRANSLATION_LANGUAGES.filter(([code]) => !translations?.[code]).map(([, label]) => label)
+  const noReason = question.explanation
+    ? TRANSLATION_LANGUAGES.filter(([code]) => translations?.[code] && !translations[code].explanation).map(([, label]) => label)
+    : []
+  return (
+    <div className="tr-status">
+      {missing.length === 0 && noReason.length === 0 && <span className="badge badge-low">Sinhala and Tamil ready</span>}
+      {missing.length > 0 && <span className="badge badge-medium">No {missing.join(' or ')} translation</span>}
+      {noReason.length > 0 && <span className="badge badge-medium">{noReason.join(' and ')} explanation missing</span>}
+    </div>
+  )
+}
+
+function TranslationEditor({ question, translations, onSave, onCancel }) {
+  const [form, setForm] = useState(() => translationForm(translations, question.options.length))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const panel = useRef(null)
+
+  useEffect(() => { panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
+
+  async function submit(e) {
+    e.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      await onSave(form)
+    } catch (err) {
+      setError(err.message)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="tr-panel" ref={panel} onSubmit={submit}>
+      <h4>Sinhala and Tamil for this question</h4>
+      <p><strong>{question.question}</strong></p>
+      {question.explanation && <p className="muted">Explanation: {question.explanation}</p>}
+      <TranslationFields english={question} value={form} onChange={setForm} />
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="tr-actions">
+        <button type="submit" className="btn-cta-solid" disabled={saving}>Save translations</button>
+        <button type="button" className="btn-secondary-outline" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  )
+}
+
 export default function ManageQuizzes() {
   const { t } = useLanguage()
   const [curriculum, setCurriculum] = useState([])
   const [quizzes, setQuizzes] = useState([])
+  const [translations, setTranslations] = useState(null) // {quizId: [per question]}; null if unavailable
+  const [translating, setTranslating] = useState(null) // {quizId, index} of the question being translated
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -28,8 +81,9 @@ export default function ManageQuizzes() {
   const [questionForm, setQuestionForm] = useState(emptyQuestionForm)
 
   function reload() {
-    return Promise.all([api.getCurriculum(), api.getQuizzes()])
-      .then(([c, q]) => { setCurriculum(c); setQuizzes(q) })
+    // A backend that hasn't been restarted yet has no translations route; the page still works.
+    return Promise.all([api.getCurriculum(), api.getQuizzes(), api.getQuizTranslations().catch(() => null)])
+      .then(([c, q, tr]) => { setCurriculum(c); setQuizzes(q); setTranslations(tr) })
       .catch((err) => setError(err.message))
   }
 
@@ -97,7 +151,14 @@ export default function ManageQuizzes() {
     try { await api.deleteQuiz(quizId); await reload() } catch (err) { setError(err.message) }
   }
 
+  async function saveTranslations(quiz, index, form) {
+    await api.saveQuizTranslations(quiz.id, index, quiz.questions[index].question, form)
+    await reload()
+    setTranslating(null)
+  }
+
   async function removeQuestion(quiz, index) {
+    setTranslating(null) // the question numbers change
     const nextQuestions = quiz.questions.filter((_, i) => i !== index)
     try { await api.updateQuizQuestions(quiz.id, nextQuestions); await reload() } catch (err) { setError(err.message) }
   }
@@ -193,7 +254,10 @@ export default function ManageQuizzes() {
             <tbody>
               {q.questions.map((qq, idx) => (
                 <tr key={idx}>
-                  <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{qq.question}</td>
+                  <td style={{ whiteSpace: 'normal', minWidth: 220 }}>
+                    {qq.question}
+                    {translations && <TranslationStatus question={qq} translations={translations[q.id]?.[idx]} />}
+                  </td>
                   <td>
                     {DIFFICULTY_LABELS[qq.difficulty]
                       ? <span className={`badge ${qq.difficulty === 'hard' ? 'badge-high' : 'badge-type'}`}>{DIFFICULTY_LABELS[qq.difficulty]}</span>
@@ -202,8 +266,13 @@ export default function ManageQuizzes() {
                   <td style={{ whiteSpace: 'normal' }}>{qq.options.join(', ')}</td>
                   <td><span className="badge badge-low">{qq.options[qq.correctAnswer]}</span></td>
                   <td>
-                    <button className="btn-small" onClick={() => editQuestion(q, idx)}>{t('common.edit')}</button>
-                    <button className="btn-small btn-danger" onClick={() => removeQuestion(q, idx)}>{t('common.delete')}</button>
+                    <div className="tr-row-actions">
+                      <button className="btn-small" onClick={() => editQuestion(q, idx)}>{t('common.edit')}</button>
+                      {translations && (
+                        <button className="btn-small" onClick={() => setTranslating({ quizId: q.id, index: idx })}>Translations</button>
+                      )}
+                      <button className="btn-small btn-danger" onClick={() => removeQuestion(q, idx)}>{t('common.delete')}</button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -212,6 +281,16 @@ export default function ManageQuizzes() {
               )}
             </tbody>
           </table>
+
+          {translating?.quizId === q.id && q.questions[translating.index] && (
+            <TranslationEditor
+              key={translating.index}
+              question={q.questions[translating.index]}
+              translations={translations?.[q.id]?.[translating.index]}
+              onSave={(form) => saveTranslations(q, translating.index, form)}
+              onCancel={() => setTranslating(null)}
+            />
+          )}
 
           {addQuestionFor === q.id ? (
             <div className="add-question-form">

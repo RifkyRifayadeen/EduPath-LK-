@@ -1,7 +1,11 @@
 // Reads the questions out of an AI's answer and checks each one. Never trusts the AI:
 // every question is checked here, then reviewed by an admin before students can see it.
 
+const { LANGS, translationProblems } = require('../i18n');
+
 const LIMITS = { reply: 200000, items: 50, question: 600, option: 200, concept: 120, explanation: 800, point: 600 };
+// Sinhala and Tamil need more characters than English for the same text.
+const TRANSLATED_LIMITS = { question: 900, option: 300, concept: 160, explanation: 1200 };
 const SKILLS = { recall: 'recall', application: 'application', reasoning: 'reasoning', 'problem solving': 'application', 'critical thinking': 'reasoning' };
 
 // The quiz shuffles the options, so options that point at other options would break.
@@ -77,10 +81,26 @@ function answerIndex(answer, options, rawOptions) {
   return index >= 0 && index < options.length ? index : null;
 }
 
+const optionList = (item) => {
+  const raw = item.options ?? item.choices;
+  if (raw && !Array.isArray(raw) && typeof raw === 'object') return Object.keys(raw).sort().map((k) => raw[k]);
+  return Array.isArray(raw) ? raw : [];
+};
+
+// One language of an item, with its options in the order the AI gave them (the English order).
+function toTranslation(value) {
+  if (!value || typeof value !== 'object') return null;
+  const cut = (v, max) => text(v, max).slice(0, max);
+  return {
+    question: cut(value.question, TRANSLATED_LIMITS.question).replace(/^\d{1,2}\s*[).:]\s+/, ''),
+    options: stripLabels(optionList(value).slice(0, 8).map((o) => cut(o, TRANSLATED_LIMITS.option))),
+    explanation: cut(value.explanation, TRANSLATED_LIMITS.explanation),
+    concept: cut(value.concept, TRANSLATED_LIMITS.concept),
+  };
+}
+
 function toDraft(item) {
-  let raw = item.options ?? item.choices;
-  if (raw && !Array.isArray(raw) && typeof raw === 'object') raw = Object.keys(raw).sort().map((k) => raw[k]);
-  const rawOptions = (Array.isArray(raw) ? raw : []).slice(0, 8).map((o) => text(o, LIMITS.option));
+  const rawOptions = optionList(item).slice(0, 8).map((o) => text(o, LIMITS.option));
   const options = stripLabels(rawOptions);
   const difficulty = text(item.difficulty, 20).toLowerCase();
   return {
@@ -92,6 +112,7 @@ function toDraft(item) {
     concept: text(item.concept, LIMITS.concept).slice(0, LIMITS.concept),
     explanation: text(item.explanation, LIMITS.explanation).slice(0, LIMITS.explanation),
     syllabusPoint: text(item.syllabus_point ?? item.syllabusPoint, LIMITS.point).slice(0, LIMITS.point),
+    translations: Object.fromEntries(LANGS.map((lang) => [lang, toTranslation(item[lang] ?? item.translations?.[lang])])),
   };
 }
 
@@ -111,6 +132,10 @@ function checkQuestion(q) {
   }
   if (!Number.isInteger(q.correctAnswer) || q.correctAnswer < 0 || q.correctAnswer > 3) problems.push('Choose the one correct answer.');
   if (!['medium', 'hard'].includes(q.difficulty)) problems.push('The level must be Medium or Hard.');
+  // Students can choose Sinhala or Tamil, so a question needs both before they see it.
+  if (q.question && options.length === 4) {
+    for (const lang of LANGS) problems.push(...translationProblems(q, q.translations?.[lang], lang).map((p) => `${p}.`));
+  }
   return problems;
 }
 

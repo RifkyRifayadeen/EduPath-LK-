@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
+import TranslationFields, { TRANSLATION_LANGUAGES, translationForm } from '../../components/admin/TranslationFields'
 import './ai-questions.css'
 
 const GRADES = ['Grade 10', 'Grade 11']
@@ -28,6 +29,7 @@ function DraftEditor({ draft, saving, onSave, onCancel }) {
     skill: draft.skill || 'recall',
     concept: draft.concept || '',
     explanation: draft.explanation || '',
+    translations: translationForm(draft.translations, 4),
   }))
   const set = (changes) => setForm((current) => ({ ...current, ...changes }))
 
@@ -79,11 +81,30 @@ function DraftEditor({ draft, saving, onSave, onCancel }) {
         Explanation
         <textarea rows={2} value={form.explanation} onChange={(e) => set({ explanation: e.target.value })} />
       </label>
+      <TranslationFields english={form} value={form.translations} onChange={(translations) => set({ translations })} />
       <div className="aq-actions">
         <button type="submit" className="btn-cta-solid" disabled={saving}>Save changes</button>
         <button type="button" className="btn-secondary-outline" onClick={onCancel}>Cancel</button>
       </div>
     </form>
+  )
+}
+
+// The translation as students will see it, for the admin to read before approving.
+function TranslationPreview({ draft, code, label }) {
+  const t = draft.translations?.[code]
+  if (!t?.question) return null
+  return (
+    <details className="tr-preview">
+      <summary>{label} version</summary>
+      <div lang={code}>
+        <p>{t.question}</p>
+        <ol type="A">
+          {t.options.map((option, i) => <li key={i} className={i === draft.correctAnswer ? 'right' : ''}>{option}</li>)}
+        </ol>
+        {t.explanation && <p className="aq-small">{t.explanation}</p>}
+      </div>
+    </details>
   )
 }
 
@@ -125,6 +146,7 @@ function DraftCard({ draft, number, busy, error, onApprove, onReject, onSave }) 
         ))}
       </ul>
       {draft.explanation && <p className="aq-small"><strong>Why: </strong>{draft.explanation}</p>}
+      {TRANSLATION_LANGUAGES.map(([code, label]) => <TranslationPreview key={code} draft={draft} code={code} label={label} />)}
       <p className={`aq-note ${checkClass}`}>
         {checkText}{draft.syllabusPoint ? <>: <q>{draft.syllabusPoint}</q></> : '.'}
       </p>
@@ -461,7 +483,8 @@ export default function AiQuestions() {
                   <li>Paste it in the box below and press <strong>Check and preview</strong>.</li>
                 </ol>
                 <p className="aq-note aq-warn">
-                  Never type student names or private information into Gemini. Gemini can be wrong: check every question before approving it.
+                  Never type student names or private information into Gemini. Gemini can be wrong: check every question and
+                  its Sinhala and Tamil versions before approving it.
                 </p>
                 {prompt.pdf && !prompt.pdf.matched && (
                   <p className="aq-note aq-warn">The PDF text does not mention this topic, so its first part was used. Check your learning points.</p>

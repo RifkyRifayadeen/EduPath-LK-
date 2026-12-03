@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
+import { useLanguage } from '../LanguageContext'
 import AuthShell from '../components/AuthShell'
 
 export default function Login() {
@@ -12,6 +13,7 @@ export default function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const { login } = useAuth()
+  const { changeLanguage } = useLanguage()
   const navigate = useNavigate()
 
   async function handleSubmit(e) {
@@ -20,6 +22,7 @@ export default function Login() {
     setLoading(true)
     try {
       const loggedInUser = await login(email, password)
+      if (loggedInUser.language) changeLanguage(loggedInUser.language) // the language saved on the account
       navigate(loggedInUser.role === 'admin' ? '/admin' : '/')
     } catch (err) {
       setError(err.message || 'Login failed')

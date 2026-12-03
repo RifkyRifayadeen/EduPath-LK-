@@ -6,6 +6,7 @@
 
 const crypto = require('crypto');
 const { generatorsFor, generate } = require('./questionGenerators');
+const { translationsFor } = require('./i18n');
 
 // Share of Hard questions for each difficulty setting.
 const HARD_SHARE = { medium: 0.2, mixed: 0.4, hard: 0.8 };
@@ -47,6 +48,7 @@ function bankFromQuizzes(quizzes, subtopicNames = {}) {
         skill: SKILL_ORDER[q.skill] !== undefined ? q.skill : 'recall',
         concept: q.concept || subtopicNames[quiz.subtopicId] || 'General',
         explanation: q.explanation || null,
+        translations: translationsFor(q),
         source: 'bank',
       });
       bank.set(quiz.subtopicId, list);
@@ -62,11 +64,18 @@ function usableBank(bank, subtopic) {
   return generatorsFor(subtopic.name).length ? list.filter((q) => q.tagged) : list;
 }
 
+// The English options and every translation are reordered the same way, so one
+// answer index is correct in all languages.
 function shuffleOptions(question) {
   const order = shuffle(question.options.map((_, i) => i));
+  const reorder = (options) => order.map((i) => options[i]);
+  const translations = question.translations && Object.fromEntries(
+    Object.entries(question.translations).map(([lang, t]) => [lang, { ...t, options: reorder(t.options) }]),
+  );
   return {
     ...question,
-    options: order.map((i) => question.options[i]),
+    options: reorder(question.options),
+    translations: translations || null,
     correctAnswer: order.indexOf(question.correctAnswer),
   };
 }
@@ -98,7 +107,7 @@ function selectQuestions({ subtopics, bank, history, count, difficulty }) {
       if (!history.has(id) && !used.has(id) && !solved.has(made.explanation)) {
         solved.add(made.explanation);
         const { params, ...question } = made;
-        return { ...question, id, subtopicId: pool.id, source: 'generated' };
+        return { ...question, id, subtopicId: pool.id, translations: translationsFor(question), source: 'generated' };
       }
     }
     return null;

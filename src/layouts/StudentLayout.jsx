@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
 import { useLanguage } from '../LanguageContext'
+import { useChooseLanguage } from '../useChooseLanguage'
 import { languageOptions } from '../i18n/translations'
 
 export default function StudentLayout() {
   const { user, logout } = useAuth()
-  const { lang, changeLanguage, t } = useLanguage()
+  const { lang, t } = useLanguage()
+  const chooseLanguage = useChooseLanguage()
   const navigate = useNavigate()
   const location = useLocation()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -68,7 +70,7 @@ export default function StudentLayout() {
             <select
               className="lang-select"
               value={lang}
-              onChange={(e) => changeLanguage(e.target.value)}
+              onChange={(e) => chooseLanguage(e.target.value)}
             >
               {languageOptions.map((l) => (
                 <option key={l.code} value={l.code}>{l.label}</option>

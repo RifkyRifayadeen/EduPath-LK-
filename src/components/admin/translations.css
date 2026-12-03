@@ -1,0 +1,19 @@
+/* Sinhala and Tamil text of a question (admin pages). */
+.tr-fields { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem 1rem; margin: 0.75rem 0; min-width: 0; }
+.tr-fields legend { font-weight: 700; padding: 0 0.35rem; }
+.tr-fields label { display: block; font-size: 0.82rem; font-weight: 600; margin-top: 0.6rem; }
+.tr-fields input[type="text"], .tr-fields textarea {
+  display: block; width: 100%; box-sizing: border-box; margin: 0.25rem 0 0; padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border); border-radius: 6px; font: inherit; font-weight: 400;
+}
+.tr-fields textarea { resize: vertical; }
+.tr-panel { position: sticky; left: 0; max-width: 46rem; margin: 0.75rem 0 1rem; padding-top: 0.75rem; border-top: 2px solid var(--primary); }
+.tr-panel .tr-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.card .tr-panel .tr-actions button { width: auto; margin: 0; }
+.tr-row-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; min-width: 9.5rem; max-width: 11rem; }
+.card .tr-row-actions button { margin: 0; }
+.tr-status { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+.tr-preview { margin: 0.5rem 0; }
+.tr-preview summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+.tr-preview ol { margin: 0.35rem 0; padding-left: 1.25rem; }
+.tr-preview li.right { font-weight: 700; color: #0f766e; }

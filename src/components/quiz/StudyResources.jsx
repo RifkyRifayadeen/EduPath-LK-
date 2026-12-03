@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 import { fill, colorFor } from './format'
+import { nameIn } from '../../i18n/curriculumNames'
 
 const TYPE_ICON = { video: 'VIDEO', pdf: 'PDF', article: 'ARTICLE', practice: 'PRACTICE', interactive: 'TRY IT', lesson: 'LESSON', notes: 'NOTES' }
 const PRIORITY_BADGE = { high: 'badge-high', medium: 'badge-medium', next: 'badge-low' }
@@ -17,13 +18,13 @@ function Thumbnail({ card }) {
   )
 }
 
-function ResourceCard({ card, topic, breadcrumb, saving, onStart, onToggle, onPractice, busy }) {
-  const { t } = useLanguage()
+function ResourceCard({ card, topic, breadcrumb, saving, onStart, onToggle, onPractice, busy, conceptName }) {
+  const { t, lang } = useLanguage()
   const [showNotes, setShowNotes] = useState(false)
   const isPractice = card.type === 'practice'
   const done = Boolean(card.completedAt)
   const link = card.url && /^https?:\/\//i.test(card.url) ? card.url : null
-  const title = isPractice ? fill(t('qa.study.practiceTitle'), { name: topic.name }) : card.title
+  const title = isPractice ? fill(t('qa.study.practiceTitle'), { name: nameIn(topic.name, lang) }) : card.title
 
   return (
     <article className={`qa-res${done ? ' done' : ''}`}>
@@ -36,9 +37,9 @@ function ResourceCard({ card, topic, breadcrumb, saving, onStart, onToggle, onPr
           {!done && card.startedAt && <span className="qa-tag qa-tag-review">{t('qa.study.inProgress')}</span>}
         </div>
         <h5 className="qa-res-title">{title}</h5>
-        <p className="qa-small">{breadcrumb} › {topic.name}</p>
+        <p className="qa-small">{breadcrumb} › {nameIn(topic.name, lang)}</p>
         <p className="qa-res-desc">{isPractice ? t('qa.study.practiceDesc') : card.description}</p>
-        {card.matches.length > 0 && <p className="qa-res-why">{fill(t('qa.study.helpsWith'), { names: card.matches.join(', ') })}</p>}
+        {card.matches.length > 0 && <p className="qa-res-why">{fill(t('qa.study.helpsWith'), { names: card.matches.map(conceptName).join(', ') })}</p>}
         <p className="qa-small">{card.provider} · {fill(t('qa.study.about'), { n: card.minutes })}</p>
         {showNotes && <div className="qa-notes">{card.content}</div>}
         <div className="qa-res-actions">
@@ -95,11 +96,11 @@ function TopicProgress({ progress }) {
 }
 
 function TopicPlan({ topic }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   return (
     <div className="qa-res-plan">
       <div className="qa-between">
-        <strong>{fill(t('qa.study.planTitle'), { name: topic.name })}</strong>
+        <strong>{fill(t('qa.study.planTitle'), { name: nameIn(topic.name, lang) })}</strong>
         <span className="qa-small">
           {t('qa.study.priorityLabel')}: {t(`qa.study.priority.${topic.priority}`)} · {fill(t('qa.study.planTime'), { n: topic.plan.minutes })}
         </span>
@@ -123,13 +124,14 @@ function TopicPlan({ topic }) {
 }
 
 function TopicBlock({ topic, open, onOpen, ...cardProps }) {
-  const { t } = useLanguage()
-  const uncovered = topic.gaps.filter((g) => !g.covered).map((g) => g.concept)
+  const { t, lang } = useLanguage()
+  const { conceptName } = cardProps
+  const uncovered = topic.gaps.filter((g) => !g.covered).map((g) => conceptName(g.concept))
   return (
     <div className="qa-res-topic">
       <button type="button" className="qa-res-head" aria-expanded={open} onClick={onOpen}>
         <span>
-          <strong>{topic.name}</strong>
+          <strong>{nameIn(topic.name, lang)}</strong>
           <span className="qa-small">
             {fill(t('qa.correctOf'), { c: topic.correct, t: topic.total })} ({topic.accuracy}%) · {fill(t('qa.masteryValue'), { n: topic.mastery })}
           </span>
@@ -146,7 +148,7 @@ function TopicBlock({ topic, open, onOpen, ...cardProps }) {
           <p className="qa-small">{fill(t('qa.study.levelChosen'), { level: t(`qa.study.levels.${topic.targetLevel}`) })}</p>
           {topic.gaps.length > 0 && (
             <p className="qa-res-lessons">
-              <strong>{t('qa.study.lessons')}: </strong>{topic.gaps.map((g) => g.concept).join(', ')}
+              <strong>{t('qa.study.lessons')}: </strong>{topic.gaps.map((g) => conceptName(g.concept)).join(', ')}
             </p>
           )}
           {topic.missing.map((kind) => <p key={kind} className="qa-res-none">{t(`qa.study.missing.${kind}`)}</p>)}
@@ -173,8 +175,8 @@ function TopicBlock({ topic, open, onOpen, ...cardProps }) {
 }
 
 // "AI Recommended Study Resources": chosen from the real quiz results, with only checked links.
-export default function StudyResources({ sessionId, onPractice, busy }) {
-  const { t } = useLanguage()
+export default function StudyResources({ sessionId, onPractice, busy, conceptName }) {
+  const { t, lang } = useLanguage()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -231,6 +233,7 @@ export default function StudyResources({ sessionId, onPractice, busy }) {
     <section className="card qa-study">
       <h3 className="qa-panel-title">{t('qa.study.title')}</h3>
       <p className="muted">{t('qa.study.intro')}</p>
+      {lang !== 'en' && <p className="qa-small">{t('qa.resourceLanguage')}</p>}
 
       {error && (
         <div>
@@ -252,7 +255,8 @@ export default function StudyResources({ sessionId, onPractice, busy }) {
               topic={topic}
               open={Boolean(openTopics?.has(topic.subtopicId))}
               onOpen={() => toggleOpen(topic.subtopicId)}
-              breadcrumb={`${data.subjectName} › ${data.topicName}`}
+              breadcrumb={`${nameIn(data.subjectName, lang)} › ${nameIn(data.topicName, lang)}`}
+              conceptName={conceptName}
               saving={saving}
               busy={busy}
               onStart={onStart}

@@ -2,6 +2,7 @@ const express = require('express');
 const { db } = require('../db/firestore');
 const { requireAdmin } = require('../middleware/auth');
 const { notifyAiEngine } = require('../services/aiClient');
+const { LANGS, translationsFor, translationProblems, readTranslation, stamp } = require('../services/i18n');
 
 const router = express.Router();
 const quizzes = db.collection('quizzes');
@@ -14,6 +15,45 @@ router.get('/', async (req, res, next) => {
     if (subtopicId) query = query.where('subtopicId', '==', subtopicId);
     const snap = await query.get();
     res.json(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  } catch (err) { next(err); }
+});
+
+// GET /api/quizzes/translations -> the Sinhala and Tamil students currently see: {quizId: [per question]}
+router.get('/translations', requireAdmin, async (req, res, next) => {
+  try {
+    const snap = await quizzes.get();
+    res.json(Object.fromEntries(snap.docs.map((d) => [d.id, (d.data().questions || []).map(translationsFor)])));
+  } catch (err) { next(err); }
+});
+
+// PUT /api/quizzes/:id/translations {index, question, translations: {si, ta}} -> save an admin's translations
+router.put('/:id/translations', requireAdmin, async (req, res, next) => {
+  try {
+    const { index, question, translations } = req.body || {};
+    const ref = quizzes.doc(req.params.id);
+    const result = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return { status: 404, error: 'Quiz not found' };
+      const questions = snap.data().questions || [];
+      const current = questions[index];
+      // The English text is sent back, so a list that changed in the meantime can't be overwritten.
+      if (!current || current.question !== question) return { status: 409, error: 'This question changed. Reload the page and try again.' };
+
+      const saved = {};
+      const problems = [];
+      for (const lang of LANGS) {
+        const value = readTranslation(translations?.[lang]);
+        if (![value.question, ...value.options, value.explanation].some(Boolean)) continue; // left empty
+        problems.push(...translationProblems(current, value, lang));
+        saved[lang] = stamp(current, value);
+      }
+      if (problems.length) return { status: 400, error: `Not saved. ${problems.join('. ')}.` };
+      const updated = { ...current, translations: { ...current.translations, ...saved } };
+      tx.update(ref, { questions: questions.map((q, i) => (i === index ? updated : q)) });
+      return { status: 200, translations: translationsFor(updated) };
+    });
+    const { status, ...body } = result;
+    res.status(status).json(body);
   } catch (err) { next(err); }
 });
 

@@ -3,7 +3,10 @@ import { api } from '../../api'
 import { useLanguage } from '../../LanguageContext'
 import AnalysisDashboard from '../../components/quiz/AnalysisDashboard'
 import AnalysisLoader from '../../components/quiz/AnalysisLoader'
+import LanguageSwitch from '../../components/quiz/LanguageSwitch'
+import { localizeQuestion } from '../../components/quiz/localize'
 import { fill, formatDate } from '../../components/quiz/format'
+import { nameIn } from '../../i18n/curriculumNames'
 import '../../components/quiz/quiz-analysis.css'
 
 const COUNTS = [5, 10, 15]
@@ -13,6 +16,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export default function Quiz() {
   const { t, lang } = useLanguage()
+  const name = (english) => nameIn(english, lang)
   const topRef = useRef(null)
 
   const [curriculum, setCurriculum] = useState([])
@@ -76,7 +80,7 @@ export default function Quiz() {
       setResult(null)
       setView('taking')
     } catch (err) {
-      setError(err.message)
+      setError(err.code === 'noQuestions' ? 'noQuestions' : err.message)
       setView('setup')
     } finally {
       setBusy(false)
@@ -198,13 +202,15 @@ export default function Quiz() {
     moveOn(next)
   }
 
-  if (loading) return <div className="card">Loading...</div>
-  if (loadError) {
-    return <div className="card form-error">{loadError === 'serviceMissing' ? t('qa.serviceMissing') : loadError}</div>
-  }
+  // Errors the app knows are kept as codes, so they change language with the rest of the page.
+  const errorText = error === 'noQuestions' ? t('qa.noQuestions') : error
 
   let screen
-  if (view === 'analyzing') {
+  if (loading) {
+    screen = <div className="card" role="status">{t('qa.loading')}</div>
+  } else if (loadError) {
+    screen = <div className="card form-error">{loadError === 'serviceMissing' ? t('qa.serviceMissing') : loadError}</div>
+  } else if (view === 'analyzing') {
     screen = <AnalysisLoader />
   } else if (view === 'result' && result) {
     screen = (
@@ -221,7 +227,7 @@ export default function Quiz() {
       <div className="card">
         <h3>{t('qa.pendingTitle')}</h3>
         <p>{t('qa.pendingText')}</p>
-        {error && <p className="form-error">{error}</p>}
+        {errorText && <p className="form-error">{errorText}</p>}
         <div className="qa-nav">
           <button type="button" className="btn-secondary-outline" onClick={backToSetup}>{t('qa.back')}</button>
           <button type="button" className="btn-cta-solid" onClick={() => analyseSaved(pendingId)}>{t('qa.retry')}</button>
@@ -234,13 +240,19 @@ export default function Quiz() {
     screen = renderSetup()
   }
 
-  return <div ref={topRef}>{screen}</div>
+  return (
+    <div ref={topRef}>
+      <LanguageSwitch />
+      {screen}
+    </div>
+  )
 
   function renderQuestion() {
     const total = quiz.questions.length
     const q = quiz.questions[index]
     const isLast = index === total - 1
     const unanswered = quiz.questions.filter((x) => answers[x.id] === undefined)
+    const text = localizeQuestion(q, lang)
 
     return (
       <div className="card">
@@ -274,14 +286,16 @@ export default function Quiz() {
           <span className={`qa-tag qa-tag-${q.difficulty}`}>{t(`qa.tag.${q.difficulty}`)}</span>
           <span className="qa-tag qa-tag-skill">{t(`qa.skill.${q.skill}`)}</span>
           {q.isRepeat && <span className="qa-tag qa-tag-review">{t('qa.reviewBadge')}</span>}
-          <span className="muted">{q.subtopicName}</span>
+          <span className="muted">{name(q.subtopicName)}</span>
         </div>
 
-        <div className="quiz-question quiz-question-single">
-          <p><strong>{q.question}</strong></p>
+        {text.missing && <p className="qa-missing" role="note">{t('qa.noTranslation')}</p>}
+
+        <div className="quiz-question quiz-question-single" lang={text.lang}>
+          <p><strong>{text.question}</strong></p>
           <div className="qa-options" role="radiogroup">
-            {q.options.map((option, optionIndex) => (
-              <label key={option} className={`qa-option${answers[q.id] === optionIndex ? ' selected' : ''}`}>
+            {text.options.map((option, optionIndex) => (
+              <label key={optionIndex} className={`qa-option${answers[q.id] === optionIndex ? ' selected' : ''}`}>
                 <input
                   type="radio"
                   name={q.id}
@@ -294,7 +308,7 @@ export default function Quiz() {
           </div>
         </div>
 
-        {error && <p className="form-error">{error}</p>}
+        {errorText && <p className="form-error">{errorText}</p>}
 
         <div className="qa-nav">
           <button type="button" className="btn-secondary-outline" onClick={() => goTo(index - 1)} disabled={index === 0}>
@@ -349,21 +363,21 @@ export default function Quiz() {
               <label className="quiz-select-label" htmlFor="qa-subject">{t('quiz.subjectLabel')}</label>
               <select id="qa-subject" value={choice.subjectId} onChange={(e) => update({ subjectId: e.target.value, topicId: '', subtopicId: '' })}>
                 <option value="">{t('quiz.selectSubject')}</option>
-                {curriculum.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {curriculum.map((s) => <option key={s.id} value={s.id}>{name(s.name)}</option>)}
               </select>
             </div>
             <div>
               <label className="quiz-select-label" htmlFor="qa-topic">{t('quiz.topicLabel')}</label>
               <select id="qa-topic" value={choice.topicId} onChange={(e) => update({ topicId: e.target.value, subtopicId: '' })} disabled={!subject}>
                 <option value="">{t('quiz.selectTopic')}</option>
-                {subject?.topics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                {subject?.topics.map((x) => <option key={x.id} value={x.id}>{name(x.name)}</option>)}
               </select>
             </div>
             <div>
               <label className="quiz-select-label" htmlFor="qa-subtopic">{t('quiz.subtopicLabel')}</label>
               <select id="qa-subtopic" value={choice.subtopicId} onChange={(e) => update({ subtopicId: e.target.value })} disabled={!topic}>
                 <option value="">{t('qa.allSubtopics')}</option>
-                {topic?.subtopics.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {topic?.subtopics.map((s) => <option key={s.id} value={s.id}>{name(s.name)}</option>)}
               </select>
             </div>
             <div>
@@ -397,7 +411,7 @@ export default function Quiz() {
               {unlimited ? t('qa.hintUnlimited') : bankCount > 0 ? fill(t('qa.hintBank'), { n: bankCount }) : t('qa.hintNone')}
             </p>
           )}
-          {error && <p className="form-error">{error}</p>}
+          {errorText && <p className="form-error">{errorText}</p>}
 
           <button type="button" className="btn-cta-standalone" onClick={() => startQuiz(choice)} disabled={!canStart}>
             {busy ? t('qa.preparing') : t('quiz.start')}
@@ -417,8 +431,8 @@ export default function Quiz() {
               onKeyDown={(e) => e.key === 'Enter' && pickWeakness(w)}
             >
               <div>
-                <div className="recommended-title">{w.subtopicName}</div>
-                <div className="muted">{w.subjectName}</div>
+                <div className="recommended-title">{name(w.subtopicName)}</div>
+                <div className="muted">{name(w.subjectName)}</div>
               </div>
               <div className="recommended-right">
                 <span className={`badge badge-${w.severity.toLowerCase()}`}>
@@ -436,9 +450,9 @@ export default function Quiz() {
             {history.slice(0, 8).map((entry) => (
               <div className="recommended-row" key={entry.sessionId}>
                 <div>
-                  <div className="recommended-title">{entry.subjectName} › {entry.topicName}</div>
+                  <div className="recommended-title">{name(entry.subjectName)} › {name(entry.topicName)}</div>
                   <div className="qa-small">
-                    {formatDate(entry.attemptedAt, lang)} · {entry.subtopicNames.join(', ')}
+                    {formatDate(entry.attemptedAt, lang)} · {entry.subtopicNames.map(name).join(', ')}
                   </div>
                 </div>
                 <div className="recommended-right">

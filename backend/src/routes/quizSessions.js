@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { db } = require('../db/firestore');
 const { selectQuestions, bankFromQuizzes, usableBank, HARD_SHARE } = require('../services/questionPool');
 const { generatorsFor } = require('../services/questionGenerators');
+const { translationsFor } = require('../services/i18n');
 const { analyzeAttempt } = require('../services/aiClient');
 
 const router = express.Router();
@@ -41,6 +42,13 @@ function suggestedLevel(list, subtopicIds) {
   return latest?.analysis?.nextDifficulty?.level || 'mixed';
 }
 
+// Quizzes started before translations existed are translated when they are read.
+const translationsOf = (q) => q.translations || translationsFor(q) || {};
+
+const pickFields = (translations, fields) => Object.fromEntries(
+  Object.entries(translations).map(([lang, t]) => [lang, Object.fromEntries(fields.map((f) => [f, t[f] ?? null]))]),
+);
+
 // What the browser may see before submitting: no answers, hints or explanations.
 const publicQuestion = (q, subtopicNames) => ({
   id: q.id,
@@ -48,6 +56,7 @@ const publicQuestion = (q, subtopicNames) => ({
   subtopicName: subtopicNames[q.subtopicId] || '',
   question: q.question,
   options: q.options,
+  translations: pickFields(translationsOf(q), ['question', 'options']),
   difficulty: q.difficulty,
   skill: q.skill,
   isRepeat: Boolean(q.isRepeat),
@@ -119,7 +128,7 @@ router.post('/', async (req, res, next) => {
       count,
       difficulty: difficultyUsed,
     });
-    if (!questions.length) return res.status(400).json({ error: 'No questions are available for this selection yet.' });
+    if (!questions.length) return res.status(400).json({ error: 'No questions are available for this selection yet.', code: 'noQuestions' });
 
     const used = [...new Set(questions.map((q) => q.subtopicId))];
     const session = {
@@ -176,6 +185,7 @@ function resultPayload(session, attempt) {
         id: q.id,
         question: q.question,
         options: q.options,
+        translations: pickFields(translationsOf(q), ['question', 'options', 'explanation', 'concept']),
         correctAnswer: q.correctAnswer,
         selected: r.selected,
         correct: r.correct,

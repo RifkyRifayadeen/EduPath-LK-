@@ -12,6 +12,7 @@ const { aiStatus, getProvider } = require('../services/aiQuestions');
 const { parseReply, checkQuestion, LIMITS } = require('../services/aiQuestions/parseReply');
 const { findDuplicate, normalise } = require('../services/aiQuestions/duplicates');
 const { selectExcerpt, syllabusMatch } = require('../services/aiQuestions/syllabus');
+const { LANGS, stamp, readTranslation } = require('../services/i18n');
 
 const router = express.Router();
 const drafts = db.collection('questionDrafts');
@@ -95,6 +96,7 @@ function draftView(draft, saved, earlierDrafts, content) {
     concept: draft.concept,
     explanation: draft.explanation,
     syllabusPoint: draft.syllabusPoint,
+    translations: draft.translations || {},
     syllabusMatch: syllabusMatch(draft.syllabusPoint, contentText(content)),
     problems: checkQuestion(draft),
     duplicate: inSaved ? { where: 'saved', question: inSaved.question } : inDrafts ? { where: 'draft', question: inDrafts.question } : null,
@@ -268,6 +270,9 @@ router.patch('/drafts/:id', async (req, res, next) => {
       concept: cleanText(body.concept, LIMITS.concept) || '', explanation: cleanText(body.explanation, LIMITS.explanation) || '',
       editedBy: req.user.id,
     };
+    if (body.translations) {
+      changes.translations = Object.fromEntries(LANGS.map((lang) => [lang, readTranslation(body.translations[lang])]));
+    }
     reply(res, await reviewDraft(req.params.id, (tx, ref) => {
       tx.update(ref, changes);
       return { status: 200, saved: true };
@@ -282,7 +287,7 @@ function shuffled(options, correctAnswer) {
     const j = crypto.randomInt(i + 1);
     [order[i], order[j]] = [order[j], order[i]];
   }
-  return { options: order.map((i) => options[i]), correctAnswer: order.indexOf(correctAnswer) };
+  return { order, options: order.map((i) => options[i]), correctAnswer: order.indexOf(correctAnswer) };
 }
 
 // POST /drafts/:id/approve -> check again, refuse repeats, then save to the quiz questions
@@ -299,9 +304,17 @@ router.post('/drafts/:id/approve', async (req, res, next) => {
       if (duplicate) return { status: 409, error: `Not saved: the quiz already has this question: "${duplicate.question}"` };
 
       const now = new Date().toISOString();
+      const mixed = shuffled(draft.options, draft.correctAnswer);
+      const english = { question: draft.question, options: mixed.options, explanation: draft.explanation || '' };
       const entry = {
         question: draft.question,
-        ...shuffled(draft.options, draft.correctAnswer),
+        options: mixed.options,
+        correctAnswer: mixed.correctAnswer,
+        // Each translation is reordered exactly like the English options.
+        translations: Object.fromEntries(LANGS.map((lang) => {
+          const t = draft.translations[lang];
+          return [lang, stamp(english, { ...t, options: mixed.order.map((i) => t.options[i]) })];
+        })),
         difficulty: draft.difficulty,
         skill: draft.skill,
         concept: draft.concept || subtopicDoc.data().name,

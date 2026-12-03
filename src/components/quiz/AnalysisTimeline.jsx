@@ -21,14 +21,14 @@ function useSeen() {
 }
 
 // Explains, with this quiz's real numbers, how the AI engine analysed the answers.
-export default function AnalysisTimeline({ analysis }) {
+export default function AnalysisTimeline({ analysis, conceptName }) {
   const { t } = useLanguage()
   const [ref, seen] = useSeen()
   const { counts, points, levels, metrics, topics, gaps, nextDifficulty } = analysis
 
   const topicsAt = (level) => topics.filter((x) => x.level === level).length
   const concepts = [...new Set(gaps.map((g) => g.concept))]
-  const conceptNames = concepts.slice(0, 4).join(', ') + (concepts.length > 4 ? ', …' : '')
+  const conceptNames = concepts.slice(0, 4).map(conceptName).join(', ') + (concepts.length > 4 ? ', …' : '')
 
   const steps = [
     ['read', fill(t('qa.steps.readText'), counts)],

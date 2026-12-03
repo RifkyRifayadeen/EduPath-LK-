@@ -1,6 +1,22 @@
 /* AI quiz and performance analysis. Uses the app's colours and card style.
    ".card .qa-…" selectors are needed because the global ".card button" rule styles every button. */
 
+/* ---------- Language selector ---------- */
+/* Stays at the top while scrolling. The negative offsets cancel the padding of .content. */
+.qa-lang { position: sticky; top: -2rem; z-index: 5; margin: -2rem 0 1rem; padding: 2rem 0 0.25rem; background: var(--bg); }
+.qa-lang .qa-lang-card { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0; padding: 0.65rem 1rem; overflow: visible; }
+.qa-lang-label { font-weight: 700; font-size: 0.9rem; }
+.qa-lang-options { flex: 0 1 22rem; }
+.card .qa-lang-options .qa-segment { padding: 0.55rem 0.75rem; font-size: 0.95rem; min-height: 40px; }
+.card .qa-lang-options .qa-segment.active { background: var(--primary); color: white; }
+.qa-missing { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: #fef3c7; color: #92400e; font-size: 0.82rem; }
+@media (max-width: 860px) { .qa-lang { top: -1.25rem; margin-top: -1.25rem; padding-top: 1.25rem; } }
+@media (max-width: 600px) {
+  .qa-lang .qa-lang-card { padding: 0.5rem 0.6rem; }
+  .qa-lang-label { font-size: 0.8rem; }
+  .qa-lang-options { flex-basis: 100%; }
+}
+
 /* ---------- Quiz setup ---------- */
 .qa-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .qa-segmented { display: flex; gap: 3px; background: var(--bg); border-radius: 8px; padding: 3px; }

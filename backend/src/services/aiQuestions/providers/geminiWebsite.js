@@ -35,7 +35,10 @@ Rules:
 2. Each question has exactly 4 options and exactly 1 correct answer. Do not use "All of the above", "None of the above" or options such as "A and B".
 3. Check every fact carefully. Use web search to check facts if you can. Write the questions in your own words: do not copy questions from websites, books or past papers.
 4. Medium = understand or apply one idea. Hard = several steps or deeper reasoning.
-5. Write in English.${avoid.length ? `
+5. Write the main fields in English. Then translate each question faithfully into Sinhala ("si") and Tamil ("ta"):
+   same meaning, all 4 options in the same order as the English options, numbers, units and formulas unchanged,
+   using the terms of Sri Lankan O/L textbooks. In a language subject, keep the words or sentences being tested
+   in their original language and translate the instructions around them.${avoid.length ? `
 6. Do not repeat or reword any of these existing questions:
 ${avoid.map((q) => `- ${q}`).join('\n')}` : ''}
 
@@ -50,7 +53,9 @@ Reply with ONLY one JSON code block and no other text, in exactly this form:
     "skill": "recall, application or reasoning",
     "concept": "short name of the idea tested",
     "explanation": "one or two sentences on why the answer is correct",
-    "syllabus_point": "the words from the syllabus content that this question tests"
+    "syllabus_point": "the words from the syllabus content that this question tests",
+    "si": { "question": "in Sinhala", "options": ["option 1", "option 2", "option 3", "option 4"], "explanation": "in Sinhala", "concept": "in Sinhala" },
+    "ta": { "question": "in Tamil", "options": ["option 1", "option 2", "option 3", "option 4"], "explanation": "in Tamil", "concept": "in Tamil" }
   }
 ]
 \`\`\``;
