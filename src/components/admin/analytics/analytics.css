@@ -1,0 +1,105 @@
+/* Admin dashboard: analytics section. Cards, tiles, tables and chips use the app's own styles.
+   index.css is loaded after this file, so rules that change its styles need two class names. */
+/* The section carries straight on from the dashboard above it */
+.an-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 0.75rem; margin-bottom: 0.9rem; }
+.an-head .an-group { margin: 0; }
+.an-refresh { display: flex; align-items: center; gap: 0.75rem; }
+.an-refresh .btn-secondary-outline { padding: 0.5rem 1.1rem; font-size: 0.85rem; }
+.an-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.75rem; margin: 1.5rem 0 0.9rem; font-size: 1.1rem; }
+.an-group small { font-size: 0.82rem; font-weight: 400; color: var(--text-muted); }
+
+/* One filter row above everything it changes */
+.an-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem;
+  padding: 0.75rem 1rem; background: var(--card-bg); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+.an-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.an-filter-label {
+  margin-right: 0.2rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.filter-chip.an-static, .filter-chip.an-static:hover { cursor: default; background: #e6f8f4; }
+.an-dates { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; width: 100%; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.an-dates label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; font-weight: 600; }
+.an-dates input {
+  padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 0.85rem;
+  font-weight: 400; color: var(--text); background: white;
+}
+.an-range { margin: 0.75rem 0 1rem; font-size: 0.85rem; color: var(--text-muted); }
+
+/* While new numbers load, the old ones stay in place, dimmed */
+.an-body { transition: opacity 0.2s; }
+.an-busy { opacity: 0.55; }
+
+.an-banner { margin: 0.75rem 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.88rem; line-height: 1.45; }
+.an-info { background: #eef2ff; color: #3730a3; }
+.an-error { background: #fef2f2; color: #b91c1c; }
+
+.an-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem; }
+.an-grid > .card { min-width: 0; margin: 0; }
+.an-wide { grid-column: 1 / -1; }
+.an-card { display: flex; flex-direction: column; }
+.an-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem; }
+.an-card-head h4 { margin: 0; font-size: 1rem; }
+.an-card-head .btn-small, .card .an-card-head .btn-small { flex-shrink: 0; margin: 0; }
+.an-card-note { margin: 0.2rem 0 0; font-size: 0.8rem; line-height: 1.45; color: var(--text-muted); }
+.an-footnote { margin: 0.75rem 0 0; font-size: 0.78rem; line-height: 1.5; color: var(--text-muted); }
+.an-plot { position: relative; width: 100%; height: 260px; }
+.an-plot-short { height: 220px; }
+.an-empty {
+  flex: 1; display: flex; align-items: center; justify-content: center; min-height: 160px; margin: 0; padding: 1rem;
+  border-radius: 8px; background: var(--bg); text-align: center; font-size: 0.9rem; color: var(--text-muted);
+}
+
+/* Grade comparison: chart with its numbers beside it */
+.an-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.25rem; align-items: center; }
+
+.an-table-scroll { max-height: 400px; overflow: auto; }
+.an-table-scroll.an-full { max-height: none; }
+.card .an-table { min-width: 0; margin-top: 0.25rem; }
+.data-table.an-table th, .data-table.an-table td { white-space: normal; }
+.data-table.an-table th { position: sticky; top: 0; z-index: 1; background: var(--card-bg); }
+.data-table.an-table .an-num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table.an-table td.an-num { white-space: nowrap; }
+.an-sub { display: block; font-size: 0.78rem; color: var(--text-muted); }
+.inline-progress.an-correct { min-width: 90px; }
+
+/* Ring charts with their numbers listed beside them */
+.an-donut { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.25rem; }
+.an-donut-plot { position: relative; isolation: isolate; width: 170px; height: 170px; flex-shrink: 0; }
+/* The total sits behind the canvas, so the tooltip is drawn over it */
+.an-donut-total {
+  position: absolute; inset: 0; z-index: -1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; pointer-events: none;
+}
+.an-donut-total strong { font-size: 1.7rem; line-height: 1; }
+.an-donut-total span { margin-top: 0.2rem; font-size: 0.75rem; color: var(--text-muted); }
+.an-legend { flex: 1; min-width: 170px; margin: 0; padding: 0; list-style: none; }
+.an-legend li { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+.an-legend li:last-child { border-bottom: none; }
+.an-swatch { width: 10px; height: 10px; flex-shrink: 0; border-radius: 3px; }
+.an-count { margin-left: auto; font-weight: 700; }
+.an-share { width: 2.75rem; text-align: right; font-size: 0.8rem; color: var(--text-muted); }
+
+.an-tiles .tile-delta { line-height: 1.45; }
+.an-tiles .tile-delta a { font-weight: 700; color: var(--primary); }
+.an-of { font-size: 0.95rem; font-weight: 600; color: var(--text-muted); }
+.an-up { font-weight: 700; color: #006300; }
+.an-down { font-weight: 700; color: #b91c1c; }
+
+@media (max-width: 1100px) {
+  .an-grid, .an-compare { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 700px) {
+  .an-toolbar { padding: 0.75rem; }
+  .an-dates label { flex: 1; justify-content: space-between; }
+}
+
+@media (max-width: 480px) {
+  .an-tiles .stat-tile { padding: 0.85rem; }
+  .an-tiles .tile-value { font-size: 1.5rem; }
+  .card.an-card { padding: 1.1rem 0.9rem; }
+  .data-table.an-table th, .data-table.an-table td { padding: 0.5rem 0.2rem; font-size: 0.8rem; }
+  .data-table.an-table th { font-size: 0.65rem; }
+}

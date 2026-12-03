@@ -394,6 +394,14 @@ select {
 .overview-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.5rem; align-items: start; }
 .overview-side { display: flex; flex-direction: column; gap: 1.5rem; }
 
+/* Admin dashboard: both columns end on the same line, with the same space between all cards */
+.admin-overview { align-items: stretch; margin-bottom: 1.5rem; }
+.admin-overview .card { margin-bottom: 0; }
+.admin-overview .overview-side > .card:last-child { flex: 1; }
+/* A long list scrolls inside its card, so it cannot stretch the cards beside it */
+.at-risk-list { max-height: 16.5rem; overflow: auto; }
+.at-risk-list th { position: sticky; top: 0; background: var(--card-bg); }
+
 .suggested-card-dark {
   background: #0f172a; color: white; border-radius: 12px;
 }

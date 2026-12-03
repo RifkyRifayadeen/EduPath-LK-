@@ -95,6 +95,8 @@ export const api = {
   getProgress: () => request('/progress'),
   getProgressHistory: () => request('/progress/history'),
   getStudents: () => request('/admin/students'),
+  // Admin dashboard charts: { from, to, interval, tz }
+  getAnalytics: (params) => request(`/admin/analytics?${new URLSearchParams(params)}`),
   setStudentStatus: (id, status) => request(`/admin/students/${id}`, { method: 'PATCH', body: { status } }),
   getAdmins: () => request('/admin/admins'),
   addAdmin: (fullName, email, password, permissions) =>

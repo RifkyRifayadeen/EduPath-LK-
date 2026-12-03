@@ -15,6 +15,7 @@ const booksRoutes = require('./routes/books');
 const quizSessionRoutes = require('./routes/quizSessions');
 const studyRoutes = require('./routes/study');
 const aiQuestionRoutes = require('./routes/aiQuestions');
+const analyticsRoutes = require('./routes/analytics');
 const { requireAuth } = require('./middleware/auth');
 
 const app = express();
@@ -38,6 +39,7 @@ app.use('/api/progress', requireAuth, progressRoutes);
 app.use('/api/admin', requireAuth, adminRoutes);
 app.use('/api/admin/books', requireAuth, booksRoutes);
 app.use('/api/admin/ai-questions', requireAuth, aiQuestionRoutes);
+app.use('/api/admin/analytics', requireAuth, analyticsRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);

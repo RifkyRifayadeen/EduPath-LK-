@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../AuthContext'
 import { useLanguage } from '../../LanguageContext'
 import { api } from '../../api'
+import AnalyticsSection from '../../components/admin/analytics/AnalyticsSection'
 
 export default function AdminDashboard() {
   const { user } = useAuth()
@@ -53,35 +54,37 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="overview-grid">
+      <div className="overview-grid admin-overview">
         <div className="card">
           <div className="row-between">
             <h3>{t('adminDashboard.atRiskStudents')}</h3>
             <Link to="/admin/students" className="btn-small">{t('adminDashboard.viewAll')}</Link>
           </div>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t('common.subject')}</th>
-                <th>{t('adminDashboard.school')}</th>
-                <th>{t('adminDashboard.weakSubjects')}</th>
-                <th>{t('profile.avgProgress')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {atRiskStudents.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.fullName}</td>
-                  <td>{s.school || '—'}</td>
-                  <td>{s.weakSubjects.join(', ') || '—'}</td>
-                  <td><span className="badge badge-high">{s.avgProgress}%</span></td>
+          <div className="at-risk-list">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t('common.subject')}</th>
+                  <th>{t('adminDashboard.school')}</th>
+                  <th>{t('adminDashboard.weakSubjects')}</th>
+                  <th>{t('profile.avgProgress')}</th>
                 </tr>
-              ))}
-              {atRiskStudents.length === 0 && (
-                <tr><td colSpan={4} className="muted">{t('adminDashboard.noAtRisk')}</td></tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {atRiskStudents.map((s) => (
+                  <tr key={s.id}>
+                    <td>{s.fullName}</td>
+                    <td>{s.school || '—'}</td>
+                    <td>{s.weakSubjects.join(', ') || '—'}</td>
+                    <td><span className="badge badge-high">{s.avgProgress}%</span></td>
+                  </tr>
+                ))}
+                {atRiskStudents.length === 0 && (
+                  <tr><td colSpan={4} className="muted">{t('adminDashboard.noAtRisk')}</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="overview-side">
@@ -105,6 +108,8 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+
+      <AnalyticsSection />
     </div>
   )
 }
