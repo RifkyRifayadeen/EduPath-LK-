@@ -1,4 +1,4 @@
-const bcrypt = require('bcryptjs');
+const { getAuth } = require('firebase-admin/auth');
 const { db } = require('./firestore');
 const { bank } = require('./question_bank');
 const { toStoredQuestion } = require('./seed_question_bank');
@@ -36,19 +36,31 @@ const sampleQuestions = {
   'Anuradhapura Era': bank['Anuradhapura Era'].slice(0, 2).map(toStoredQuestion),
 };
 
-async function run() {
-  const passwordHash = bcrypt.hashSync('password123', 10);
+// Creates the demo login in Firebase Authentication (or resets it) and returns its id.
+async function demoAccount(email, displayName) {
+  const password = 'password123'; // demo accounts only
+  try {
+    const found = await getAuth().getUserByEmail(email);
+    await getAuth().updateUser(found.uid, { password, displayName, disabled: false });
+    return found.uid;
+  } catch (err) {
+    if (err.code !== 'auth/user-not-found') throw err;
+    return (await getAuth().createUser({ email, password, displayName })).uid;
+  }
+}
 
-  const studentRef = db.collection('users').doc();
-  const adminRef = db.collection('users').doc();
+async function run() {
+
+  const studentRef = db.collection('users').doc(await demoAccount('student@edupath.lk', 'Kasun Perera'));
+  const adminRef = db.collection('users').doc(await demoAccount('admin@edupath.lk', 'Admin User'));
 
   await studentRef.set({
-    fullName: 'Kasun Perera', email: 'student@edupath.lk', passwordHash,
+    fullName: 'Kasun Perera', email: 'student@edupath.lk',
     role: 'student', language: 'en', grade: 'Grade 11', school: 'Colombo Central College',
     createdAt: new Date().toISOString(),
   });
   await adminRef.set({
-    fullName: 'Admin User', email: 'admin@edupath.lk', passwordHash,
+    fullName: 'Admin User', email: 'admin@edupath.lk',
     role: 'admin', language: 'en', grade: null, school: null,
     createdAt: new Date().toISOString(),
   });

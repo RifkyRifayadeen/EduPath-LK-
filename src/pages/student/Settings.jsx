@@ -1,25 +1,31 @@
 import { useState } from 'react'
+import { useAuth } from '../../AuthContext'
 import { useLanguage } from '../../LanguageContext'
 import { languageOptions } from '../../i18n/translations'
 
 export default function Settings() {
+  const { changePassword } = useAuth()
   const { lang, changeLanguage, t } = useLanguage()
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' })
   const [passwordSaved, setPasswordSaved] = useState(false)
   const [passwordError, setPasswordError] = useState('')
   const [notif, setNotif] = useState({ email: true, reminder: true, achievement: false })
 
-  function handlePasswordSubmit(e) {
+  async function handlePasswordSubmit(e) {
     e.preventDefault()
     setPasswordSaved(false)
     if (passwordForm.next !== passwordForm.confirm) {
       setPasswordError('New password and confirmation do not match.')
       return
     }
-    // No backend yet — this only validates the form locally.
     setPasswordError('')
-    setPasswordSaved(true)
-    setPasswordForm({ current: '', next: '', confirm: '' })
+    try {
+      await changePassword(passwordForm.current, passwordForm.next)
+      setPasswordSaved(true)
+      setPasswordForm({ current: '', next: '', confirm: '' })
+    } catch (err) {
+      setPasswordError(err.message)
+    }
   }
 
   function toggleNotif(key) {

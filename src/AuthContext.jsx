@@ -1,44 +1,111 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
+import {
+  EmailAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  signInWithEmailAndPassword,
+  signOut,
+  updatePassword,
+} from 'firebase/auth'
 import { api } from './api'
+import { auth } from './firebase'
 
 const AuthContext = createContext(null)
-const TOKEN_KEY = 'edupath_token'
 const USER_KEY = 'edupath_user'
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const stored = localStorage.getItem(USER_KEY)
-      return stored ? JSON.parse(stored) : null
-    } catch {
-      localStorage.removeItem(USER_KEY)
-      localStorage.removeItem(TOKEN_KEY)
-      return null
-    }
-  })
+const MESSAGES = {
+  'auth/invalid-credential': 'Invalid email or password',
+  'auth/wrong-password': 'Invalid email or password',
+  'auth/user-not-found': 'Invalid email or password',
+  'auth/invalid-email': 'Enter a valid email address',
+  'auth/user-disabled': 'This account has been suspended',
+  'auth/too-many-requests': 'Too many attempts. Please wait a few minutes and try again',
+  'auth/weak-password': 'Password must be at least 6 characters',
+  'auth/network-request-failed': 'No connection to Firebase. Check your internet connection',
+  'auth/operation-not-allowed': 'Email and password sign-in is not switched on in Firebase',
+  'auth/configuration-not-found': 'Firebase Authentication is not switched on for this project',
+}
 
-  function persist(token, userData) {
-    localStorage.setItem(TOKEN_KEY, token)
-    localStorage.setItem(USER_KEY, JSON.stringify(userData))
-    setUser(userData)
+const readable = (err, messages = {}) => new Error(messages[err.code] || MESSAGES[err.code] || err.message)
+
+function requireFirebase() {
+  if (!auth) throw new Error('Firebase is not set up yet. Add the web settings in src/firebaseConfig.js')
+}
+
+function savedUser() {
+  try {
+    const stored = localStorage.getItem(USER_KEY)
+    return stored ? JSON.parse(stored) : null
+  } catch {
+    localStorage.removeItem(USER_KEY)
+    return null
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => (auth ? savedUser() : null))
+
+  function remember(profile) {
+    localStorage.setItem(USER_KEY, JSON.stringify(profile))
+    setUser(profile)
+    return profile
   }
 
+  function forget() {
+    localStorage.removeItem(USER_KEY)
+    setUser(null)
+  }
+
+  // Firebase decides whether somebody is signed in. The saved profile only draws the page quickly.
+  useEffect(() => {
+    localStorage.removeItem('edupath_token') // left over from the earlier login method
+    if (!auth) return undefined
+    return onAuthStateChanged(auth, (account) => {
+      if (!account) forget()
+      else if (savedUser()?.id !== account.uid) api.me().then(remember).catch(() => {})
+    })
+  }, [])
+
   async function login(email, password) {
-    const { token, user: userData } = await api.login(email, password)
-    persist(token, userData)
-    return userData
+    requireFirebase()
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password)
+    } catch (err) {
+      throw readable(err)
+    }
+    try {
+      return remember(await api.me()) // name, role and language from the backend
+    } catch (err) {
+      await signOut(auth)
+      throw err
+    }
   }
 
   async function register(details) {
-    const { token, user: userData } = await api.register(details)
-    persist(token, userData)
-    return userData
+    requireFirebase()
+    await api.register(details) // the backend creates the Firebase account and the profile
+    return login(details.email, details.password)
   }
 
   function logout() {
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(USER_KEY)
-    setUser(null)
+    forget()
+    if (auth) signOut(auth).catch(() => {})
+  }
+
+  async function changePassword(currentPassword, newPassword) {
+    requireFirebase()
+    const account = auth.currentUser
+    if (!account) throw new Error('Please log in again')
+    try {
+      // Firebase asks for the current password again before it accepts a new one.
+      await reauthenticateWithCredential(account, EmailAuthProvider.credential(account.email, currentPassword))
+      await updatePassword(account, newPassword)
+    } catch (err) {
+      throw readable(err, {
+        'auth/invalid-credential': 'Current password is incorrect',
+        'auth/wrong-password': 'Current password is incorrect',
+      })
+    }
   }
 
   async function updateProfile(fields) {
@@ -51,7 +118,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, login, register, logout, changePassword, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

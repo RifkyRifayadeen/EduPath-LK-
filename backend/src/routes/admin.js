@@ -1,9 +1,8 @@
 const express = require('express');
-const bcrypt = require('bcryptjs');
-const crypto = require('crypto');
 const { db } = require('../db/firestore');
 const { requireAdmin } = require('../middleware/auth');
 const { searchEducationalVideos } = require('../services/youtube');
+const { createAccount, setBlocked, removeAccount } = require('../services/accounts');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -50,7 +49,9 @@ router.patch('/students/:id', async (req, res, next) => {
     if (!status || !['active', 'suspended'].includes(status)) {
       return res.status(400).json({ error: 'status must be "active" or "suspended"' });
     }
-    await db.collection('users').doc(req.params.id).update({ status });
+    const target = await db.collection('users').doc(req.params.id).get();
+    if (target.data()?.role !== 'student') return res.status(404).json({ error: 'Student not found' });
+    await setBlocked(req.params.id, status === 'suspended');
     res.json({ id: req.params.id, status });
   } catch (err) { next(err); }
 });
@@ -77,19 +78,17 @@ router.post('/admins', async (req, res, next) => {
     if (!fullName || !email || !password) {
       return res.status(400).json({ error: 'fullName, email, and password are required' });
     }
-    const existing = await db.collection('users').where('email', '==', email).limit(1).get();
-    if (!existing.empty) return res.status(409).json({ error: 'Email already registered' });
-
-    const userId = crypto.randomUUID();
-    await db.collection('users').doc(userId).set({
-      fullName, email, passwordHash: bcrypt.hashSync(password, 10),
-      role: 'admin', language: 'en', grade: null, school: null, createdAt: new Date().toISOString(),
+    const { id: userId, email: address } = await createAccount(email, password, {
+      fullName, role: 'admin', language: 'en', grade: null, school: null,
     });
     await db.collection('adminPermissions').doc(userId).set({
       permissions: permissions || [], addedBy: req.user.id, status: 'active',
     });
-    res.status(201).json({ id: userId, fullName, email, permissions: permissions || [], status: 'active' });
-  } catch (err) { next(err); }
+    res.status(201).json({ id: userId, fullName, email: address, permissions: permissions || [], status: 'active' });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
 });
 
 // PATCH /api/admin/admins/:id -> update permissions or active/inactive status
@@ -98,7 +97,11 @@ router.patch('/admins/:id', async (req, res, next) => {
     const { permissions, status } = req.body;
     const update = {};
     if (permissions) update.permissions = permissions;
-    if (status) update.status = status;
+    if (status) {
+      if (req.params.id === req.user.id) return res.status(400).json({ error: 'You cannot change your own status' });
+      await setBlocked(req.params.id, status !== 'active');
+      update.status = status;
+    }
     await db.collection('adminPermissions').doc(req.params.id).set(update, { merge: true });
     res.json({ id: req.params.id, ...update });
   } catch (err) { next(err); }
@@ -107,7 +110,8 @@ router.patch('/admins/:id', async (req, res, next) => {
 // DELETE /api/admin/admins/:id -> remove an admin account
 router.delete('/admins/:id', async (req, res, next) => {
   try {
-    await db.collection('users').doc(req.params.id).delete();
+    if (req.params.id === req.user.id) return res.status(400).json({ error: 'You cannot remove your own account' });
+    await removeAccount(req.params.id);
     await db.collection('adminPermissions').doc(req.params.id).delete();
     res.json({ id: req.params.id, deleted: true });
   } catch (err) { next(err); }

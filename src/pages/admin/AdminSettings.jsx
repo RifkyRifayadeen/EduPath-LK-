@@ -6,7 +6,7 @@ import { languageOptions } from '../../i18n/translations'
 import { adminPermissionCatalogue } from '../../permissionCatalogue'
 
 export default function AdminSettings() {
-  const { user } = useAuth()
+  const { user, changePassword } = useAuth()
   const { lang, changeLanguage, t } = useLanguage()
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' })
   const [passwordSaved, setPasswordSaved] = useState(false)
@@ -96,7 +96,7 @@ export default function AdminSettings() {
       return
     }
     try {
-      await api.changePassword(passwordForm.current, passwordForm.next)
+      await changePassword(passwordForm.current, passwordForm.next)
       setPasswordSaved(true)
       setPasswordForm({ current: '', next: '', confirm: '' })
     } catch (err) { setPasswordError(err.message) }

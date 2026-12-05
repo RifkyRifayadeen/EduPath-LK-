@@ -1,11 +1,16 @@
+import { signOut } from 'firebase/auth'
+import { auth as firebaseAuth, getIdToken } from './firebase'
+
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:4000/api'
+
+async function authHeaders() {
+  const token = await getIdToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
 
 async function request(path, { method = 'GET', body, auth = true } = {}) {
   const headers = { 'Content-Type': 'application/json' }
-  if (auth) {
-    const token = localStorage.getItem('edupath_token')
-    if (token) headers.Authorization = `Bearer ${token}`
-  }
+  if (auth) Object.assign(headers, await authHeaders())
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,
@@ -18,6 +23,8 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     const error = new Error(data.error || `Request failed (${res.status})`)
     error.status = res.status
     error.code = data.code
+    // A suspended or removed account is signed out.
+    if (firebaseAuth && (data.code === 'accountSuspended' || data.code === 'noAccount')) signOut(firebaseAuth)
     throw error
   }
   return data
@@ -25,12 +32,11 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
 
 // Adds the text of a syllabus PDF to a topic (used for AI-drafted questions)
 async function uploadSyllabusPdf(subtopicId, file) {
-  const token = localStorage.getItem('edupath_token')
   const form = new FormData()
   form.append('file', file)
   const res = await fetch(`${API_BASE}/admin/ai-questions/topics/${subtopicId}/pdf`, {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: await authHeaders(),
     body: form,
   })
   const data = await res.json().catch(() => ({}))
@@ -39,7 +45,6 @@ async function uploadSyllabusPdf(subtopicId, file) {
 }
 
 async function uploadBook(file, subjectId, topicId, subtopicId, bookTitle) {
-  const token = localStorage.getItem('edupath_token')
   const form = new FormData()
   form.append('file', file)
   form.append('subjectId', subjectId)
@@ -49,7 +54,7 @@ async function uploadBook(file, subjectId, topicId, subtopicId, bookTitle) {
 
   const res = await fetch(`${API_BASE}/admin/books/upload`, {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: await authHeaders(),
     body: form,
   })
   const data = await res.json().catch(() => ({}))
@@ -58,7 +63,7 @@ async function uploadBook(file, subjectId, topicId, subtopicId, bookTitle) {
 }
 
 export const api = {
-  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
+  me: () => request('/auth/me'),
   register: (details) =>
     request('/auth/register', { method: 'POST', body: { ...details, role: 'student' }, auth: false }),
   getCurriculum: () => request('/curriculum'),
@@ -108,8 +113,6 @@ export const api = {
   updateAdmin: (id, payload) => request(`/admin/admins/${id}`, { method: 'PATCH', body: payload }),
   deleteAdmin: (id) => request(`/admin/admins/${id}`, { method: 'DELETE' }),
   updateProfile: (fields) => request('/auth/profile', { method: 'PATCH', body: fields }),
-  changePassword: (currentPassword, newPassword) =>
-    request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
   getResources: (params = {}) => {
     const qs = new URLSearchParams(params).toString()
     return request(`/resources${qs ? `?${qs}` : ''}`)
