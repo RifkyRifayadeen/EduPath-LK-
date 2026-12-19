@@ -27,7 +27,6 @@ export default function AuthShell({ children }) {
         <p className="auth-diag-quote-text">
           "The AI showed me exactly<br />what to study next."
         </p>
-        <div className="auth-diag-quote-author">— Kavindu Perera</div>
         <div className="auth-diag-quote-role">O/L Student, {t('brand')}</div>
       </div>
 

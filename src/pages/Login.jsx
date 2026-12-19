@@ -31,12 +31,6 @@ export default function Login() {
     }
   }
 
-  function fillDemo(demoRole) {
-    setRole(demoRole)
-    setEmail(demoRole === 'admin' ? 'admin@edupath.lk' : 'student@edupath.lk')
-    setPassword('password123')
-  }
-
   return (
     <AuthShell>
       <form className="auth-diag-form" onSubmit={handleSubmit}>
@@ -105,13 +99,6 @@ export default function Login() {
         <p className="auth-diag-switch">
           Don't have an account? <Link to="/register">Sign Up</Link>
         </p>
-
-        <div className="auth-diag-demo">
-          Demo:{' '}
-          <a href="#demo-student" onClick={(e) => { e.preventDefault(); fillDemo('student') }}>student</a>
-          {' / '}
-          <a href="#demo-admin" onClick={(e) => { e.preventDefault(); fillDemo('admin') }}>admin</a>
-        </div>
       </form>
     </AuthShell>
   )

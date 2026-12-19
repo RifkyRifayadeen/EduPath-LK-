@@ -54,7 +54,6 @@ h1, h2, h3, h4 { margin: 0 0 0.5rem 0; }
   position: absolute; left: 3rem; bottom: 3rem; z-index: 2; max-width: 420px; color: white;
 }
 .auth-diag-quote-text { font-size: 1.9rem; font-weight: 800; line-height: 1.25; margin: 0 0 1rem; }
-.auth-diag-quote-author { font-weight: 700; font-size: 0.9rem; }
 .auth-diag-quote-role { font-size: 0.8rem; color: rgba(255,255,255,0.7); }
 
 .auth-diag-card {
@@ -100,8 +99,6 @@ h1, h2, h3, h4 { margin: 0 0 0.5rem 0; }
 .auth-diag-switch a { color: #0a0a0a; font-weight: 700; text-decoration: none; }
 .auth-diag-switch a:hover { text-decoration: underline; }
 
-.auth-diag-demo { text-align: center; margin-top: 0.85rem; font-size: 0.75rem; color: var(--text-muted); }
-.auth-diag-demo a { color: var(--text); font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 .auth-password-wrapper { position: relative; }
 .auth-password-wrapper input { padding-right: 3.5rem; }
