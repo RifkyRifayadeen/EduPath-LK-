@@ -4,6 +4,7 @@ import { LanguageProvider } from './LanguageContext'
 
 import Login from './pages/Login'
 import Register from './pages/Register'
+import ForgotPassword from './pages/ForgotPassword'
 
 import StudentLayout from './layouts/StudentLayout'
 import Overview from './pages/student/Overview'
@@ -41,6 +42,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
 
       <Route
         path="/"

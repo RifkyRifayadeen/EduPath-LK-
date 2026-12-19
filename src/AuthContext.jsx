@@ -3,6 +3,7 @@ import {
   EmailAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updatePassword,
@@ -108,6 +109,18 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // Firebase emails a reset link. The same answer is shown whether or not the email has an
+  // account, so nobody can use this form to find out who is registered.
+  async function resetPassword(email) {
+    requireFirebase()
+    try {
+      await sendPasswordResetEmail(auth, email.trim())
+    } catch (err) {
+      if (err.code === 'auth/user-not-found') return
+      throw readable(err)
+    }
+  }
+
   async function updateProfile(fields) {
     await api.updateProfile(fields)
     setUser((prev) => {
@@ -118,7 +131,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, changePassword, updateProfile }}>
+    <AuthContext.Provider value={{ user, login, register, logout, changePassword, resetPassword, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

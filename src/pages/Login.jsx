@@ -69,7 +69,7 @@ export default function Login() {
             <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
             Remember me
           </label>
-          <a className="auth-diag-forgot" onClick={(e) => e.preventDefault()} href="#forgot">Forgot password?</a>
+          <Link className="auth-diag-forgot" to="/forgot-password">Forgot password?</Link>
         </div>
 
         <label className="auth-diag-role-label">Log in as</label>

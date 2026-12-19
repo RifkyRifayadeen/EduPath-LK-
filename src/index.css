@@ -823,3 +823,6 @@ select {
 @media (max-width: 900px) {
   .subject-score-row, .achievement-grid-v2 { grid-template-columns: 1fr; }
 }
+
+.auth-diag-hint { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 1rem; line-height: 1.5; }
+.auth-diag-success { font-size: 0.9rem; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 0.85rem 1rem; line-height: 1.5; margin: 0 0 1rem; }
