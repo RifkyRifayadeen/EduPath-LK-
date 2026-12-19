@@ -4,3 +4,4 @@ firebase-admin
 pymupdf
 sumy
 nltk
+numpy

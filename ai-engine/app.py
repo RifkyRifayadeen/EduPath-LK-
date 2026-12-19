@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timedelta
 
 import fitz  # PyMuPDF
+import nltk
 import firebase_admin
 from firebase_admin import credentials, firestore
 from flask import Flask, request, jsonify
@@ -19,6 +20,21 @@ from sumy.nlp.tokenizers import Tokenizer
 from sumy.summarizers.text_rank import TextRankSummarizer
 
 from analysis import analyze_attempt
+
+
+def ensure_language_data():
+    """
+    The summariser needs NLTK's 'punkt_tab' file to split text into sentences. pip does not
+    install it, so it is downloaded here the first time the engine runs on a computer.
+    """
+    try:
+        nltk.data.find("tokenizers/punkt_tab/english/")
+    except LookupError:
+        if not nltk.download("punkt_tab", quiet=True):
+            print("WARNING: could not download punkt_tab. Connect to the internet and restart the AI engine.")
+
+
+ensure_language_data()
 
 KEY_PATH = os.path.join(os.path.dirname(__file__), "..", "backend", "serviceAccountKey.json")
 
@@ -70,6 +86,28 @@ def summarize(text: str, sentence_count: int = 6) -> str:
     return " ".join(str(s) for s in sentences)
 
 
+# Old Tamil and Sinhala fonts that are not Unicode: the page looks right, but the text stored
+# in the PDF is a jumble of English letters and symbols.
+LEGACY_FONTS = re.compile(r"bamini|baamini|kalaham|fmabhaya|fmemanee|fmbindumathi|dl-?manel", re.IGNORECASE)
+
+
+def is_unreadable(page) -> bool:
+    """True when a page's text comes from a non-Unicode font and would give nonsense notes."""
+    total = legacy = 0
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            for span in line["spans"]:
+                size = len("".join(span["text"].split()))
+                total += size
+                if LEGACY_FONTS.search(span["font"]):
+                    legacy += size
+    if total == 0:
+        return False
+    # Fonts with other names still show up as many accented letters and symbols (English has very few).
+    symbols = sum(1 for c in page.get_text() if "\u0080" <= c <= "\u024f")
+    return legacy / total > 0.3 or symbols / total > 0.15
+
+
 def extract_chapter_notes(pdf_bytes: bytes, pages_per_chapter: int = 15, sentence_count: int = 6):
     """
     Splits the PDF into page-range 'chapters', extracts raw text with PyMuPDF,
@@ -78,9 +116,10 @@ def extract_chapter_notes(pdf_bytes: bytes, pages_per_chapter: int = 15, sentenc
     """
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     chapters = []
+    unreadable = {p for p in range(doc.page_count) if is_unreadable(doc[p])}
     for start in range(0, doc.page_count, pages_per_chapter):
         end = min(start + pages_per_chapter, doc.page_count)
-        raw_text = "".join(doc[p].get_text() for p in range(start, end))
+        raw_text = "".join(doc[p].get_text() for p in range(start, end) if p not in unreadable)
         text = clean_text(raw_text)
         if len(text) < 200:  # skip near-empty page ranges (covers, blank pages)
             continue
@@ -92,6 +131,11 @@ def extract_chapter_notes(pdf_bytes: bytes, pages_per_chapter: int = 15, sentenc
                 "sourceCharCount": len(text),
             })
     doc.close()
+    if not chapters and unreadable:
+        raise ValueError(
+            "The text in this PDF cannot be read because it uses an old (non-Unicode) Tamil or "
+            "Sinhala font. Please upload a Unicode PDF or an English book."
+        )
     return chapters
 
 

@@ -726,6 +726,9 @@ select {
 
 .link-muted { color: var(--primary); font-size: 0.85rem; text-decoration: none; font-weight: 600; }
 .link-muted:hover { text-decoration: underline; }
+/* A text link that is a <button>: without this, ".card button" turns it into a full-width purple button. */
+.card button.link-muted { width: auto; margin: 0; padding: 0; background: none; color: var(--primary); font-size: 0.8rem; }
+.card button.link-muted:hover { background: none; }
 
 .profile-form label {
   display: block; font-size: 0.85rem; font-weight: 600; margin: 0.75rem 0 0.25rem;
