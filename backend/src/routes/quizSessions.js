@@ -4,6 +4,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { db } = require('../db/firestore');
+const { readAll } = require('../services/catalog');
 const { selectQuestions, bankFromQuizzes, usableBank, HARD_SHARE } = require('../services/questionPool');
 const { generatorsFor } = require('../services/questionGenerators');
 const { translationsFor } = require('../services/i18n');
@@ -65,7 +66,7 @@ const publicQuestion = (q, subtopicNames) => ({
 // GET /api/quiz-sessions/availability -> which sub-topics have questions
 router.get('/availability', async (req, res, next) => {
   try {
-    const [subtopicSnap, quizSnap] = await Promise.all([db.collection('subtopics').get(), db.collection('quizzes').get()]);
+    const [subtopicSnap, quizSnap] = await Promise.all([readAll('subtopics'), readAll('quizzes')]);
     const bank = bankFromQuizzes(docs(quizSnap));
     const result = {};
     for (const s of docs(subtopicSnap)) {

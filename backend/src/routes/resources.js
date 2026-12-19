@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { readWhere, byId } = require('../services/catalog');
 const { requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
@@ -8,23 +9,18 @@ const resources = db.collection('resources');
 router.get('/', async (req, res, next) => {
   try {
     const { subtopicId, status } = req.query;
-    let query = resources;
-    if (subtopicId) query = query.where('subtopicId', '==', subtopicId);
-    if (status) query = query.where('status', '==', status);
-    const snap = await query.get();
+    const [snap, subjects, subtopics] = await Promise.all([
+      readWhere('resources', { subtopicId, status }), byId('subjects'), byId('subtopics'),
+    ]);
 
-    const enriched = await Promise.all(snap.docs.map(async (d) => {
+    const enriched = snap.docs.map((d) => {
       const r = d.data();
-      const [subjectDoc, subtopicDoc] = await Promise.all([
-        r.subjectId ? db.collection('subjects').doc(r.subjectId).get() : null,
-        r.subtopicId ? db.collection('subtopics').doc(r.subtopicId).get() : null,
-      ]);
       return {
         id: d.id, ...r,
-        subjectName: subjectDoc?.data()?.name,
-        subtopicName: subtopicDoc?.data()?.name,
+        subjectName: subjects.get(r.subjectId)?.name,
+        subtopicName: subtopics.get(r.subtopicId)?.name,
       };
-    }));
+    });
     res.json(enriched);
   } catch (err) { next(err); }
 });

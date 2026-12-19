@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { readAll, readWhere } = require('../services/catalog');
 const { requireAdmin } = require('../middleware/auth');
 const { notifyAiEngine } = require('../services/aiClient');
 const { LANGS, translationsFor, translationProblems, readTranslation, stamp } = require('../services/i18n');
@@ -11,9 +12,7 @@ const quizAttempts = db.collection('quizAttempts');
 router.get('/', async (req, res, next) => {
   try {
     const { subtopicId } = req.query;
-    let query = quizzes;
-    if (subtopicId) query = query.where('subtopicId', '==', subtopicId);
-    const snap = await query.get();
+    const snap = await readWhere('quizzes', { subtopicId });
     res.json(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   } catch (err) { next(err); }
 });
@@ -21,7 +20,7 @@ router.get('/', async (req, res, next) => {
 // GET /api/quizzes/translations -> the Sinhala and Tamil students currently see: {quizId: [per question]}
 router.get('/translations', requireAdmin, async (req, res, next) => {
   try {
-    const snap = await quizzes.get();
+    const snap = await readAll('quizzes');
     res.json(Object.fromEntries(snap.docs.map((d) => [d.id, (d.data().questions || []).map(translationsFor)])));
   } catch (err) { next(err); }
 });

@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { cached, byId } = require('../services/catalog');
 const { requireAdmin } = require('../middleware/auth');
 const { searchEducationalVideos } = require('../services/youtube');
 const { createAccount, setBlocked, removeAccount } = require('../services/accounts');
@@ -10,8 +11,11 @@ router.use(requireAdmin);
 // GET /api/admin/students -> every student, with weakness/progress summary for class-wide monitoring
 router.get('/students', async (req, res, next) => {
   try {
+    // Reads every student's quizzes and weak areas, so the answer is kept for 5 minutes.
+    const students = await cached('studentSummary', async () => {
     const usersSnap = await db.collection('users').where('role', '==', 'student').get();
-    const students = await Promise.all(
+    const subjectList = await byId('subjects');
+    return Promise.all(
       usersSnap.docs.map(async (d) => {
         const [weakSnap, attemptsSnap] = await Promise.all([
           db.collection('weaknesses').where('userId', '==', d.id).get(),
@@ -19,9 +23,7 @@ router.get('/students', async (req, res, next) => {
         ]);
 
         const weakSubjectIds = [...new Set(weakSnap.docs.map((w) => w.data().subjectId))];
-        const weakSubjectNames = await Promise.all(
-          weakSubjectIds.map(async (sid) => (await db.collection('subjects').doc(sid).get()).data()?.name)
-        );
+        const weakSubjectNames = weakSubjectIds.map((sid) => subjectList.get(sid)?.name);
 
         const accuracies = attemptsSnap.docs.map((a) => a.data().accuracy);
         const avgProgress = accuracies.length
@@ -38,6 +40,7 @@ router.get('/students', async (req, res, next) => {
         };
       })
     );
+    }, 5 * 60 * 1000);
     res.json(students);
   } catch (err) { next(err); }
 });

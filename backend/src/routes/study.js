@@ -2,6 +2,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { db } = require('../db/firestore');
+const { readAll } = require('../services/catalog');
 const { resourcesFor } = require('../db/resource_catalog');
 const { recommend, PRACTICE_ID } = require('../services/recommender');
 const { verifyLink, youtubeId } = require('../services/linkCheck');
@@ -46,7 +47,7 @@ router.get('/recommendations/:sessionId', async (req, res, next) => {
     if (!current) return res.status(404).json({ error: 'Quiz result not found' });
 
     const [quizSnap, progressSnap, ...subtopicDocs] = await Promise.all([
-      db.collection('quizzes').get(),
+      readAll('quizzes'),
       progressStore.where('userId', '==', req.user.id).get(),
       ...current.subtopicIds.map((id) => db.collection('subtopics').doc(id).get()),
     ]);

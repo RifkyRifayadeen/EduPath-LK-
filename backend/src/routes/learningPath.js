@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { byId } = require('../services/catalog');
 
 const router = express.Router();
 
@@ -9,23 +10,16 @@ router.get('/', async (req, res, next) => {
     if (snap.empty) return res.json({ items: [] });
     const path = snap.docs[0].data();
 
-    const subtopicIds = path.items.map((i) => i.subtopicId);
-    const enriched = await Promise.all(
-      path.items.map(async (item) => {
-        const [subtopicDoc] = await Promise.all([db.collection('subtopics').doc(item.subtopicId).get()]);
-        const subtopic = subtopicDoc.data() || {};
-        const [topicDoc, subjectDoc] = await Promise.all([
-          db.collection('topics').doc(subtopic.topicId).get(),
-          db.collection('subjects').doc(subtopic.subjectId).get(),
-        ]);
-        return {
-          ...item,
-          subtopicName: subtopic.name,
-          topicName: topicDoc.data()?.name,
-          subjectName: subjectDoc.data()?.name,
-        };
-      })
-    );
+    const [subjects, topics, subtopics] = await Promise.all([byId('subjects'), byId('topics'), byId('subtopics')]);
+    const enriched = path.items.map((item) => {
+      const subtopic = subtopics.get(item.subtopicId) || {};
+      return {
+        ...item,
+        subtopicName: subtopic.name,
+        topicName: topics.get(subtopic.topicId)?.name,
+        subjectName: subjects.get(subtopic.subjectId)?.name,
+      };
+    });
     res.json({ generatedAt: path.generatedAt, items: enriched });
   } catch (err) { next(err); }
 });

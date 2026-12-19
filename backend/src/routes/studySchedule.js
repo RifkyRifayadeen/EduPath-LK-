@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { byId } = require('../services/catalog');
 
 const router = express.Router();
 
@@ -9,13 +10,10 @@ router.get('/', async (req, res, next) => {
     if (snap.empty) return res.json({ days: [] });
     const schedule = snap.docs[0].data();
 
-    const days = await Promise.all(
-      schedule.days.map(async (d) => {
-        if (!d.subtopicId) return { ...d, subtopicName: null };
-        const subtopicDoc = await db.collection('subtopics').doc(d.subtopicId).get();
-        return { ...d, subtopicName: subtopicDoc.data()?.name };
-      })
-    );
+    const subtopics = await byId('subtopics');
+    const days = schedule.days.map((d) => (
+      d.subtopicId ? { ...d, subtopicName: subtopics.get(d.subtopicId)?.name } : { ...d, subtopicName: null }
+    ));
     res.json({ week: schedule.week, days });
   } catch (err) { next(err); }
 });

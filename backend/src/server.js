@@ -17,9 +17,22 @@ const studyRoutes = require('./routes/study');
 const aiQuestionRoutes = require('./routes/aiQuestions');
 const analyticsRoutes = require('./routes/analytics');
 const { requireAuth } = require('./middleware/auth');
+const { forget } = require('./services/catalog');
 
 const app = express();
 app.use(cors());
+
+// Some lists are kept in memory to save database reads (services/catalog.js).
+// When something changes, drop them so the next page shows the change.
+app.use((req, res, next) => {
+  if (req.method === 'GET') return next();
+  let key = null;
+  if (/^\/api\/(quiz-sessions|quizzes\/[^/]+\/attempts)/i.test(req.path)) key = 'studentSummary'; // a student's quiz
+  else if (!/^\/api\/(admin|curriculum|quizzes|resources|auth\/register)/i.test(req.path)) return next();
+  forget(key);
+  res.on('finish', () => forget(key));
+  return next();
+});
 // Pasted AI answers can be longer than the usual 100 KB request limit.
 app.use('/api/admin/ai-questions', express.json({ limit: '1mb' }));
 app.use(express.json());

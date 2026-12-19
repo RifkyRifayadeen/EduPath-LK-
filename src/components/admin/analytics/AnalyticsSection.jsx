@@ -6,8 +6,6 @@ import PeriodReport from './PeriodReport'
 import './analytics.css'
 
 const GROUPS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']]
-const AUTO_REFRESH = 5 * 60 * 1000 // while the page is on screen
-const STALE = 60 * 1000 // when the admin comes back to the tab
 
 function describe(error) {
   if (error.status === 404) return 'The server does not have analytics yet. Restart the backend (npm start), then press Refresh.'
@@ -25,7 +23,6 @@ export default function AnalyticsSection() {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const newest = useRef(0) // only the answer to the newest request is shown
-  const requestedAt = useRef(0)
 
   const dates = rangeFor(preset, custom)
   const problem = rangeProblem(dates)
@@ -35,7 +32,6 @@ export default function AnalyticsSection() {
     const range = rangeFor(preset, custom)
     if (rangeProblem(range)) return
     const ticket = ++newest.current
-    requestedAt.current = Date.now()
     setBusy(true)
     api.getAnalytics({ ...range, interval: range.from === range.to ? 'hour' : groupBy, tz: -new Date().getTimezoneOffset() })
       .then((data) => {
@@ -49,22 +45,6 @@ export default function AnalyticsSection() {
   }, [preset, custom, groupBy])
 
   useEffect(() => { load() }, [load])
-
-  // New quizzes appear without reloading the page.
-  useEffect(() => {
-    const refreshIfOlderThan = (age) => {
-      if (document.visibilityState === 'visible' && Date.now() - requestedAt.current >= age) load()
-    }
-    const comeBack = () => refreshIfOlderThan(STALE)
-    const timer = setInterval(() => refreshIfOlderThan(AUTO_REFRESH), 30 * 1000)
-    document.addEventListener('visibilitychange', comeBack)
-    window.addEventListener('focus', comeBack)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', comeBack)
-      window.removeEventListener('focus', comeBack)
-    }
-  }, [load])
 
   function choose(id) {
     if (id === 'custom' && preset !== 'custom') setCustom(rangeFor(preset, custom))

@@ -1,26 +1,24 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { byId } = require('../services/catalog');
 
 const router = express.Router();
 const weaknesses = db.collection('weaknesses');
-const subjects = db.collection('subjects');
-const topics = db.collection('topics');
-const subtopics = db.collection('subtopics');
 
 // GET /api/weaknesses -> current user's weak areas, ranked by priority
 router.get('/', async (req, res, next) => {
   try {
     const snap = await weaknesses.where('userId', '==', req.user.id).orderBy('priorityScore', 'desc').get();
-    const rows = await Promise.all(snap.docs.map(async (d) => {
+    const [subjectList, topicList, subtopicList] = await Promise.all([byId('subjects'), byId('topics'), byId('subtopics')]);
+    const rows = snap.docs.map((d) => {
       const w = d.data();
-      const [subjectDoc, topicDoc, subtopicDoc] = await Promise.all([
-        subjects.doc(w.subjectId).get(), topics.doc(w.topicId).get(), subtopics.doc(w.subtopicId).get(),
-      ]);
       return {
         id: d.id, ...w,
-        subjectName: subjectDoc.data()?.name, topicName: topicDoc.data()?.name, subtopicName: subtopicDoc.data()?.name,
+        subjectName: subjectList.get(w.subjectId)?.name,
+        topicName: topicList.get(w.topicId)?.name,
+        subtopicName: subtopicList.get(w.subtopicId)?.name,
       };
-    }));
+    });
     res.json(rows);
   } catch (err) { next(err); }
 });

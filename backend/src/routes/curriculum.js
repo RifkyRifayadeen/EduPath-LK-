@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { readAll } = require('../services/catalog');
 const { requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
@@ -11,7 +12,7 @@ const subtopics = db.collection('subtopics');
 router.get('/', async (req, res, next) => {
   try {
     const [subjectSnap, topicSnap, subtopicSnap] = await Promise.all([
-      subjects.get(), topics.get(), subtopics.get(),
+      readAll('subjects'), readAll('topics'), readAll('subtopics'),
     ]);
 
     const topicDocs = topicSnap.docs.map((d) => ({ id: d.id, ...d.data() }));

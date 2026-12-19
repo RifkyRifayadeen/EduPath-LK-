@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../db/firestore');
+const { readAll } = require('../services/catalog');
 
 const router = express.Router();
 
@@ -46,8 +47,8 @@ router.get('/history', async (req, res, next) => {
   try {
     const [attemptsSnap, quizzesSnap, subjectsSnap] = await Promise.all([
       db.collection('quizAttempts').where('userId', '==', req.user.id).get(),
-      db.collection('quizzes').get(),
-      db.collection('subjects').get(),
+      readAll('quizzes'),
+      readAll('subjects'),
     ]);
 
     const quizToSubject = {};

@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const FormData = require('form-data');
 const { db } = require('../db/firestore');
+const { readAll } = require('../services/catalog');
 const { requireAdmin } = require('../middleware/auth');
 const { AI_SERVICE_URL } = require('../services/aiClient');
 const { aiStatus, getProvider } = require('../services/aiQuestions');
@@ -108,7 +109,7 @@ router.get('/topics/:id', withTopic, async (req, res, next) => {
   try {
     const subtopicId = req.params.id;
     const [content, quizSnap, draftSnap] = await Promise.all([
-      readContent(subtopicId), quizzes.get(), drafts.where('subtopicId', '==', subtopicId).get(),
+      readContent(subtopicId), readAll('quizzes'), drafts.where('subtopicId', '==', subtopicId).get(),
     ]);
     const saved = savedQuestions(docs(quizSnap));
     const all = docs(draftSnap).sort(byCreation);
@@ -190,7 +191,7 @@ router.post('/topics/:id/prompt', withTopic, async (req, res, next) => {
     }
     const subtopicId = req.params.id;
     const [content, quizSnap, draftSnap] = await Promise.all([
-      readContent(subtopicId), quizzes.get(), drafts.where('subtopicId', '==', subtopicId).get(),
+      readContent(subtopicId), readAll('quizzes'), drafts.where('subtopicId', '==', subtopicId).get(),
     ]);
     if (!content.learningPoints && !content.pdfText) {
       return res.status(400).json({ error: 'Add syllabus content first: learning points or a syllabus PDF.' });
